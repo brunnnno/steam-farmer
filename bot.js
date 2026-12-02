@@ -69,6 +69,7 @@ const {sharedPreview,floatPreview}=require('./lib/achievement-progress');
 const {ownedFloatLibrary,scanFloatBatch}=require('./lib/float-discovery');
 const { auditSnapshot, auditListedGames, auditBatch } = require('./lib/achievement-audit');
 const { RestorePointStore, diffRestorePoint, restoreFromPoint } = require('./lib/restore-points');
+const { buildHealthReport } = require('./lib/account-health');
 const { ResultCache } = require('./lib/cache');
 const {ResourceBudget}=require('./lib/resources');
 const {createPercentageReader}=require('./lib/rarity-history');
@@ -2893,6 +2894,23 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
           }
           return json(res,200,result);
         }finally{experimentBusy.delete(acc.id);st.webSessionVersion++;achievementCache.clear();farming(acc,true);}
+      }
+      // --- Centro de salud de la cuenta ---
+      if(url.pathname==='/api/health'&&req.method==='GET'){
+        const acc=getAccount(req,url),st=stateFor(acc.id);
+        rate(`health:${acc.id}`,60,60000);
+        const m=process.memoryUsage();
+        const report=buildHealthReport({
+          acc,st,
+          journal:journal.status(),
+          persistence:persistence?.status?.()||null,
+          restorePoints:restorePoints.status(),
+          memory:{heapUsed:m.heapUsed,rss:m.rss,heapLimit:require('node:v8').getHeapStatistics().heap_size_limit},
+          timedJobs:timedManager.listForAccount(acc.id),
+          retryJobs:timedManager.jobsNeedingRetry(acc.id),
+          push:typeof pushHealthFor==='function'?pushHealthFor(acc):null
+        });
+        return json(res,200,{accountId:acc.id,...report});
       }
       // --- Auditor de residuos (solo lectura, por lotes) ---
       if(url.pathname==='/api/audit/residue'&&req.method==='GET'){

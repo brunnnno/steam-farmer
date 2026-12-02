@@ -4777,6 +4777,23 @@ input:focus, select:focus, textarea:focus { border-color: var(--sf-accent) !impo
 .audit-line { font-size: .82rem; color: var(--sf-text-2); line-height: 1.45; }
 .audit-fix { color: var(--sf-ok); }
 
+/* Centro de salud */
+.health-badge { font-size: .76rem; font-weight: 650; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--sf-line); background: var(--sf-surface-3); color: var(--sf-text-2); white-space: nowrap; }
+.health-badge[data-level="ok"] { color: var(--sf-ok); border-color: rgba(51, 209, 122, .35); }
+.health-badge[data-level="warn"] { color: var(--sf-warn); border-color: rgba(244, 183, 64, .4); }
+.health-badge[data-level="error"] { color: var(--sf-danger); border-color: rgba(255, 95, 109, .45); }
+.health-checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; margin-top: 10px; }
+.health-check { padding: 10px 12px; border-radius: 12px; background: var(--sf-surface-2); border: 1px solid var(--sf-line); display: flex; flex-direction: column; gap: 4px; }
+.health-check strong { font-size: .86rem; display: flex; align-items: center; gap: 7px; }
+.health-check p { font-size: .8rem; color: var(--sf-text-2); line-height: 1.4; }
+.health-check .health-action { color: var(--sf-text-3); font-size: .76rem; }
+.health-dot { width: 9px; height: 9px; border-radius: 50%; flex: 0 0 9px; background: var(--sf-text-3); }
+.health-check[data-level="ok"] .health-dot { background: var(--sf-ok); }
+.health-check[data-level="info"] .health-dot { background: var(--sf-accent); }
+.health-check[data-level="warn"] .health-dot { background: var(--sf-warn); }
+.health-check[data-level="error"] .health-dot { background: var(--sf-danger); }
+.health-check[data-level="error"] { border-color: rgba(255, 95, 109, .35); }
+
 /* ---------- Tablet ---------- */
 @media (max-width: 900px) {
   .landing-features-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }

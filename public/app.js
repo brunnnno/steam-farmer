@@ -903,6 +903,7 @@ async function loadStatus() {
     updateLocalBridgeBadge(data);
     renderCardFarming(active);
     renderAutomationsPanel(active);
+    if (typeof refreshAccountHealth === 'function') refreshAccountHealth();
     if (Array.isArray(data.demoCatalog) && data.demoCatalog.length && guestDemoGames.length === DEFAULT_DEMO_GAMES.length) {
       guestDemoGames = data.demoCatalog.map(g => ({ id: Number(g.id), name: String(g.name) }));
     }
@@ -5617,3 +5618,47 @@ async function runResidueAudit(scope) {
 if ($('auditScanListedBtn')) $('auditScanListedBtn').addEventListener('click', () => runResidueAudit('listed'));
 if ($('auditScanOwnedBtn')) $('auditScanOwnedBtn').addEventListener('click', () => runResidueAudit('owned'));
 if ($('auditStopBtn')) $('auditStopBtn').addEventListener('click', () => { auditState.stop = true; });
+
+// ===== Centro de salud de la cuenta =====
+const HEALTH_LABELS = { ok: '🟢 Todo en orden', info: '🔵 Todo en orden', warn: '🟡 Hay avisos', error: '🔴 Requiere atención' };
+let healthLastAt = 0, healthAccount = '', healthInFlight = false;
+async function refreshAccountHealth(force = false) {
+  const panel = $('healthPanel');
+  if (!panel) return;
+  const accountId = activeAccountId;
+  panel.hidden = !accountId || !active;
+  if (panel.hidden || healthInFlight) return;
+  if (!force && healthAccount === accountId && Date.now() - healthLastAt < 60000) return;
+  healthInFlight = true;
+  try {
+    const report = await api(`/api/health?accountId=${encodeURIComponent(accountId)}`);
+    if (accountId !== activeAccountId) return;
+    healthLastAt = Date.now(); healthAccount = accountId;
+    renderAccountHealth(report);
+  } catch (e) {
+    const badge = $('healthSummary');
+    if (badge) { badge.dataset.level = 'warn'; badge.textContent = '🟡 No se pudo revisar'; }
+  } finally { healthInFlight = false; }
+}
+function renderAccountHealth(report) {
+  const badge = $('healthSummary');
+  if (badge) {
+    badge.dataset.level = report.overall;
+    const issues = (report.counts?.warn || 0) + (report.counts?.error || 0);
+    badge.textContent = issues ? `${HEALTH_LABELS[report.overall]} (${issues})` : HEALTH_LABELS[report.overall];
+  }
+  const box = $('healthChecks');
+  if (!box) return;
+  const order = { error: 0, warn: 1, info: 2, ok: 3 };
+  box.replaceChildren(...[...report.checks].sort((a, b) => order[a.level] - order[b.level]).map(c => {
+    const card = element('div', undefined, 'health-check');
+    card.dataset.level = c.level;
+    const title = element('strong');
+    title.append(element('span', undefined, 'health-dot'), document.createTextNode(c.label));
+    card.append(title, element('p', c.detail));
+    if (c.action) card.append(element('p', `→ ${c.action}`, 'health-action'));
+    return card;
+  }));
+}
+if ($('healthRefreshBtn')) $('healthRefreshBtn').addEventListener('click', () => refreshAccountHealth(true));
+if ($('healthPanel')) $('healthPanel').addEventListener('toggle', () => { if ($('healthPanel').open) refreshAccountHealth(true); });

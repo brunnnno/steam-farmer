@@ -2333,3 +2333,17 @@ test('residue auditor and restore points work end-to-end through the API with au
   assert.ok(restored.data.points.some(p => p.reason === 'Antes de restaurar'), 'restoring is itself undoable');
   assert.equal((await f.request('/api/restore-points', { accountId: 'main', appid: 550, action: 'preview', id: '00000000-0000-4000-8000-000000000000' })).response.status, 404);
 });
+
+test('account health endpoint reports the selected account and requires a panel session', async t => {
+  const f = await fixture(t, { accounts: [{ id: 'a', name: 'A', games: [] }, { id: 'b', name: 'B', games: [] }] });
+  assert.equal((await f.request('/api/health?accountId=a')).response.status, 401);
+  await f.login(); await f.request('/api/status');
+  Object.assign(f.app.states.get('a'), { connected: true, tokenAccountMatches: true, webCookies: 'sessionid=x', isFarming: true, playedGames: [730] });
+  const a = await f.request('/api/health?accountId=a');
+  assert.equal(a.response.status, 200); assert.equal(a.data.accountId, 'a');
+  assert.equal(a.data.checks.find(c => c.id === 'steam').level, 'ok');
+  assert.ok(a.data.checks.some(c => c.id === 'memory'));
+  const b = await f.request('/api/health?accountId=b');
+  assert.equal(b.data.checks.find(c => c.id === 'steam').level, 'error', 'each account reports its own state');
+  assert.equal((await f.request('/api/health?accountId=missing')).response.status, 404);
+});

@@ -1993,3 +1993,21 @@ test('broken or social exploits are retired with a clear message and never touch
   assert.deepEqual(sent,[]);
 });
 })();
+
+// === [account-health.test.js] ===
+(() => {
+const test=require('node:test'),assert=require('node:assert/strict');
+const {buildHealthReport}=require('../lib/account-health');
+test('the health report ranks issues and explains what to do',()=>{
+  const healthy=buildHealthReport({st:{connected:true,tokenAccountMatches:true,webCookies:'sessionid=x',isFarming:true,playedGames:[730,440]},journal:{persistent:true,available:true},persistence:{available:true},restorePoints:{persistent:true,perGame:20},memory:{heapUsed:50*1048576,heapLimit:384*1048576,rss:120*1048576},push:{available:true,subscriptions:1}});
+  assert.equal(healthy.overall,'ok');assert.ok(healthy.checks.every(c=>c.level==='ok'));
+  const local=buildHealthReport({st:{connected:true,tokenAccountMatches:true,webCookies:''},journal:{persistent:false,available:true},restorePoints:{persistent:false,perGame:10},memory:{heapUsed:300*1048576,heapLimit:384*1048576}});
+  assert.equal(local.overall,'warn');
+  const byId=Object.fromEntries(local.checks.map(c=>[c.id,c]));
+  assert.equal(byId.web.level,'warn');assert.equal(byId.config.level,'warn');assert.match(byId.config.action,/APP_DATABASE_URL/);assert.equal(byId.memory.level,'warn');
+  const broken=buildHealthReport({st:{connected:false,error:'Steam rejected the session.'},timedJobs:[{failedCount:2,pauseReason:'offline'}],retryJobs:[{failedCount:1}]});
+  assert.equal(broken.overall,'error');
+  const sched=broken.checks.find(c=>c.id==='scheduler');assert.match(sched.detail,/3 logros/);assert.match(sched.action,/Reintentar fallidos/);
+  assert.equal(buildHealthReport({st:{connected:true,tokenAccountMatches:false}}).checks.find(c=>c.id==='token').level,'error');
+});
+})();

@@ -392,6 +392,18 @@
       </div>
     </div>
 
+    <details id="healthPanel" class="cards-panel health-panel" hidden>
+      <summary class="cards-panel-heading">
+        <div>
+          <span class="eyebrow">CENTRO DE SALUD</span>
+          <h3>🩺 Salud de la cuenta <span class="cards-disclosure" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none"><path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></h3>
+        </div>
+        <span id="healthSummary" class="health-badge" data-level="info">Revisando…</span>
+      </summary>
+      <div id="healthChecks" class="health-checks" aria-live="polite"></div>
+      <div class="sam-row-actions"><button id="healthRefreshBtn" type="button" class="btn-action-sm sam-quick-btn">Revisar ahora</button></div>
+    </details>
+
     <header>
       <div class="brand brand-with-logo">
         <div class="brand-logo-wrap">
