@@ -1,1 +1,4 @@
 node_modules/
+# Datos de ejecución (sesiones cifradas, puntos de restauración, programas): nunca al repo
+data/*
+!data/rarity-snapshots.json

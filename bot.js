@@ -67,6 +67,8 @@ const {AchievementJournal}=require('./lib/achievement-journal');
 const {AppState}=require('./lib/app-state');
 const {sharedPreview,floatPreview}=require('./lib/achievement-progress');
 const {ownedFloatLibrary,scanFloatBatch}=require('./lib/float-discovery');
+const { auditSnapshot, auditListedGames, auditBatch } = require('./lib/achievement-audit');
+const { RestorePointStore, diffRestorePoint, restoreFromPoint } = require('./lib/restore-points');
 const { ResultCache } = require('./lib/cache');
 const {ResourceBudget}=require('./lib/resources');
 const {createPercentageReader}=require('./lib/rarity-history');
@@ -145,8 +147,32 @@ function createApp(options = {}) {
   const progressSnapshotRead=options.progressSnapshotReader || requestSnapshot;
   const experimentWrite = options.experimentWriter || unlockModelMania;
   const individualWrite = options.individualWriter || unlockAchievement;
-  const changesWrite=options.changesWriter||applyChanges;
-  const statsWrite = options.statsWriter || ((client, id, changes, opts) => writeGameStats(client, id, changes, { read: progressSnapshotRead, send: store, ...opts }));
+  // Puntos de restauración: antes de cada cambio se guarda el estado del juego con la misma lectura inicial.
+  const restorePoints=options.restorePointStore||new RestorePointStore({pool:journal.pool||null,file:path.join(directory,'restore-points.json')});
+  async function autoRestorePoint(client,id,snapshot,reason){
+    const identity=client?.steamID?.toString();
+    if(!identity||!snapshot)return null;
+    let timer;
+    try{
+      return await Promise.race([restorePoints.save(identity,id,snapshot,{reason,source:'auto'}),new Promise(resolve=>{timer=setTimeout(()=>resolve(null),2500);timer.unref?.();})]);
+    }catch(err){console.warn('[RestorePoints] Could not save:',err?.message||err);return null;}
+    finally{clearTimeout(timer);}
+  }
+  function changeReason(selection,opts={}){
+    if(opts.wipeStats)return 'Antes del borrado total';
+    if(opts.bulkAction==='lock_all')return 'Antes de Bloquear todo';
+    if(opts.bulkAction==='unlock_all')return 'Antes de Desbloquear todo';
+    if(opts.bulkAction==='refresh_dates'||opts.forceFreshTimestamp)return 'Antes de actualizar fechas';
+    const list=Array.isArray(selection)?selection:[];
+    const removes=list.filter(s=>s.action==='remove').length,unlocks=list.length-removes;
+    if(removes&&!unlocks)return `Antes de bloquear ${removes} logro${removes===1?'':'s'}`;
+    if(unlocks&&!removes)return `Antes de desbloquear ${unlocks} logro${unlocks===1?'':'s'}`;
+    return list.length?`Antes de cambiar ${list.length} logros`:'Antes de un cambio';
+  }
+  const rawChangesWrite=options.changesWriter||applyChanges;
+  const changesWrite=(client,id,selection,opts={})=>rawChangesWrite(client,id,selection,opts.skipRestorePoint?opts:{...opts,onSnapshot:opts.onSnapshot||(snapshot=>autoRestorePoint(client,id,snapshot,opts.restoreReason||changeReason(selection,opts)))});
+  const rawStatsWrite = options.statsWriter || ((client, id, changes, opts) => writeGameStats(client, id, changes, { read: progressSnapshotRead, send: store, ...opts }));
+  const statsWrite = (client, id, changes, opts = {}) => rawStatsWrite(client, id, changes, opts.skipRestorePoint ? opts : { ...opts, onSnapshot: opts.onSnapshot || (snapshot => autoRestorePoint(client, id, snapshot, opts.resetAll ? 'Antes de resetear estadísticas' : 'Antes de editar estadísticas')) });
   const discoveryRun = options.discoveryQueueRunner || exploreDiscoveryQueue;
   const cardsInventoryRead = options.cardsInventoryReader || fetchSellableCards;
   const cardsQuickSell = options.cardsQuickSeller || quickSellCards;
@@ -278,7 +304,7 @@ function createApp(options = {}) {
           const change = step.statId != null
             ? { statId: Number(step.statId), value: Number(step.value) }
             : { name: String(step.statName), value: Number(step.value) };
-          await statsWrite(client, id, [change], { stealth: Boolean(stealth) });
+          await statsWrite(client, id, [change], { stealth: Boolean(stealth), skipRestorePoint: true });
           console.log(`[StatRamping] app=${id} ach=${item.apiname} stat=${step.statName} -> ${step.value}/${step.goal}`);
         } catch (err) {
           console.warn(`[StatRamping] Skipped ramp step for ${item.apiname}:`, err?.message || err);
@@ -299,7 +325,7 @@ function createApp(options = {}) {
       const singleSel = [{ apiname: item.apiname, action: item.action }];
       const plan = prepareChanges(snap, id, singleSel, recs, undefined, { bulk: true, resetCounters: item.action === 'remove', allowRetoggle: true });
       const hasSchema = await operations.schema();
-      const r = await changesWrite(client, id, singleSel, { expectedRevision: plan.revision, bulk: true, resetCounters: item.action === 'remove', allowRetoggle: true, overrideCooldown: true, stealth: Boolean(stealth), readHistory: () => operations.latest(identity, id), beforeSend: async p => hasSchema ? operations.reserve(identity, p, { overrideCooldown: true }) : cleanOperation({ ...p, operationId: crypto.randomUUID(), checkedAt: new Date().toISOString(), outcome: 'requested' }) });
+      const r = await changesWrite(client, id, singleSel, { skipRestorePoint: true, expectedRevision: plan.revision, bulk: true, resetCounters: item.action === 'remove', allowRetoggle: true, overrideCooldown: true, stealth: Boolean(stealth), readHistory: () => operations.latest(identity, id), beforeSend: async p => hasSchema ? operations.reserve(identity, p, { overrideCooldown: true }) : cleanOperation({ ...p, operationId: crypto.randomUUID(), checkedAt: new Date().toISOString(), outcome: 'requested' }) });
       if (hasSchema) try { await operations.finish(identity, r); } catch {}
       st.webSessionVersion++; achievementCache.clear();
       // Antes se contaba como hecho (y se notificaba "🏆") aunque Steam no lo confirmara.
@@ -1141,7 +1167,7 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
         if (req.headers['x-csrf-token'] !== session.csrf) throw fail('Invalid session. Reload the dashboard.', 403);
         data = await readBody(req);
       }
-      if(['/api/achievement/progress-preview','/api/achievement/float-progress-preview','/api/achievement/float-search','/api/achievement/shared-progress-preview','/api/achievement/unlock','/api/achievement/change-preview','/api/achievement/change','/api/achievement/changes','/api/achievement-experiment','/api/stats','/api/achievement/import','/api/achievement/undo','/api/achievement/bulk-apps'].includes(url.pathname)){try{releaseResource=budget.acquire('heavy');}catch(e){if(!data?.directApply&&!['/api/achievement/change','/api/achievement/changes','/api/stats','/api/achievement/undo','/api/achievement/bulk-apps'].includes(url.pathname))throw e;}}
+      if(['/api/achievement/progress-preview','/api/achievement/float-progress-preview','/api/achievement/float-search','/api/audit/residue','/api/audit/residue/fix','/api/restore-points','/api/achievement/shared-progress-preview','/api/achievement/unlock','/api/achievement/change-preview','/api/achievement/change','/api/achievement/changes','/api/achievement-experiment','/api/stats','/api/achievement/import','/api/achievement/undo','/api/achievement/bulk-apps'].includes(url.pathname)){try{releaseResource=budget.acquire('heavy');}catch(e){if(!data?.directApply&&!['/api/achievement/change','/api/achievement/changes','/api/stats','/api/achievement/undo','/api/achievement/bulk-apps'].includes(url.pathname))throw e;}}
       else if(['/api/search','/api/game-requirements','/api/achievement/percentages','/api/claim-free','/api/achievement/history','/api/achievement/timed','/api/achievement/backlog','/api/achievement/export','/api/achievement/analytics','/api/achievement/copy-timings','/api/cards/inventory','/api/cards/estimate','/api/cards/sell','/api/badges/craft','/api/cluster/status','/api/cluster/action','/api/game/inspect-start','/api/game/inspect-stop','/api/points/claim-daily','/api/account/claim-free-pack','/api/account/toggle-privacy','/api/account/loyalty-summary'].includes(url.pathname)||/^\/api\/games\/\d+\/(live-players|leaderboards|donor-schema)$/.test(url.pathname))releaseResource=budget.acquire('small');
       if (url.pathname === '/api/panel/logout' && req.method === 'POST') {
         for (const [id, a] of attempts) if (a.owner === token) cancelAttempt(id);
@@ -2747,6 +2773,8 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
           });
         }
         const sealedPlan=data.planId?timedManager.takePlan(text(String(data.planId),64),acc.id,id):null;
+        // Un solo punto antes del programa completo (no uno por logro, para no rotar el historial).
+        await autoRestorePoint(client,id,snapshot,'Antes del programa automático');
         const status=timedManager.start({
           ...planOptions,
           plan:sealedPlan,
@@ -2860,6 +2888,94 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
             }
           }
           return json(res,200,result);
+        }finally{experimentBusy.delete(acc.id);st.webSessionVersion++;achievementCache.clear();farming(acc,true);}
+      }
+      // --- Auditor de residuos (solo lectura, por lotes) ---
+      if(url.pathname==='/api/audit/residue'&&req.method==='GET'){
+        const acc=getAccount(req,url),st=stateFor(acc.id),client=clients.get(acc.id),identity=client?.steamID?.toString();
+        if(!isAuthorizedAccount(acc)||!st.connected||!st.tokenAccountMatches||!identity)throw fail('El auditor necesita la cuenta de Steam conectada.',409);
+        rate(`audit:${acc.id}`,40,60000);
+        const scope=url.searchParams.get('scope')==='owned'?'owned':'listed';
+        const position=url.searchParams.get('cursor')||'0';if(!/^\d{1,4}$/.test(position))throw fail('Posición de escaneo inválida.',400);
+        const cursor=Number(position);
+        let games,revision;
+        if(scope==='owned'){
+          const key=JSON.stringify([acc.id,identity,st.webSessionVersion]);let library=floatLibraryCache.get(key);
+          if(!library){library=await ownedFloatLibrary(client);floatLibraryCache.set(key,library);}
+          games=library.games;revision=library.revision;
+        }else{
+          games=auditListedGames(acc);revision=crypto.createHash('sha256').update(JSON.stringify(games)).digest('hex');
+        }
+        if(cursor>0&&url.searchParams.get('revision')!==revision)throw fail('La lista de juegos cambió. Empezá el escaneo de nuevo.',409);
+        const result=await auditBatch(client,games,cursor,{read:progressSnapshotRead,suppressKeysFor:appid=>recentRemovalKeys(client,appid)});
+        if(!cfg.accounts.includes(acc)||clients.get(acc.id)!==client||client.steamID?.toString()!==identity)throw fail('Steam cambió durante el escaneo.',409);
+        return json(res,200,{...result,scope,revision});
+      }
+      if(url.pathname==='/api/audit/residue/fix'&&req.method==='POST'){
+        const acc=getAccount(req,url,data),st=stateFor(acc.id),client=clients.get(acc.id),identity=client?.steamID?.toString();
+        if(!isAuthorizedAccount(acc)||!st.connected||!st.tokenAccountMatches||st.isCollisionPaused||!identity||identity!==st.steamId64)throw fail('La limpieza necesita la cuenta de Steam conectada y libre.',409);
+        if(data.confirmed!==true)throw fail('Confirmá la limpieza antes de enviarla.');
+        rate(`audit-fix:${acc.id}`,6,60000);
+        const id=appId(data.appid);
+        if(experimentBusy.has(acc.id))throw fail('Ya hay una operación de logros en curso.',409);
+        experimentBusy.add(acc.id);
+        try{
+          const [snapshot,receipts]=await Promise.all([progressSnapshotRead(client,id,{skipLibrarySummary:true}),operations.latest(identity,id)]);
+          const before=auditSnapshot(snapshot,id,{suppressKeys:recentRemovalKeys(client,id)});
+          const only=Array.isArray(data.apinames)&&data.apinames.length?new Set(data.apinames.slice(0,8192).map(v=>text(String(v),256))):null;
+          const targets=before.cleanable.filter(name=>!only||only.has(name));
+          if(!targets.length)return json(res,200,{appid:id,outcome:'nothing',cleaned:0,after:before,message:'No hay fechas residuales para limpiar en este juego.'});
+          const sel=targets.map(apiname=>({apiname,action:'remove'})),resetCounters=Boolean(data.resetCounters);
+          const plan=prepareChanges(snapshot,id,sel,receipts,undefined,{bulk:true,resetCounters,allowRetoggle:true,forceLockAll:true});
+          const hasSchema=await operations.schema();
+          const r=await changesWrite(client,id,sel,{expectedRevision:plan.revision,initialSnapshot:snapshot,initialReceipts:receipts,fastDirect:true,bulk:true,forceLockAll:true,resetCounters,allowRetoggle:true,overrideCooldown:true,preserveGamesPlayed:true,
+            restoreReason:`Antes de limpiar ${sel.length} residuo${sel.length===1?'':'s'}`,readHistory:()=>operations.latest(identity,id),
+            beforeSend:async p=>hasSchema?operations.reserve(identity,p,{overrideCooldown:true}):cleanOperation({...p,operationId:crypto.randomUUID(),checkedAt:new Date().toISOString(),outcome:'requested'})});
+          if(hasSchema)try{await operations.finish(identity,r);}catch{}
+          const after=auditSnapshot(await progressSnapshotRead(client,id,{skipReconcile:true}),id,{suppressKeys:recentRemovalKeys(client,id)});
+          const left=after.residual.filter(x=>targets.includes(x.apiname)).length;
+          return json(res,200,{appid:id,outcome:r.outcome,cleaned:sel.length,remainingResidual:left,after,
+            message:r.outcome==='confirmed'
+              ?(left?`Los ${sel.length} logros quedaron bloqueados de verdad, pero Steam todavía conserva ${left} fecha${left===1?'':'s'}. El perfil se actualiza con demora.`:`🧹 ${sel.length} residuo${sel.length===1?'':'s'} limpiado${sel.length===1?'':'s'} y verificado${sel.length===1?'':'s'}.`)
+              :'Steam no confirmó la limpieza completa. Revisá el juego antes de reintentar; hay un punto de restauración previo.'});
+        }finally{experimentBusy.delete(acc.id);st.webSessionVersion++;achievementCache.clear();farming(acc,true);}
+      }
+      // --- Puntos de restauración por juego ---
+      if(url.pathname==='/api/restore-points'&&req.method==='GET'){
+        const acc=getAccount(req,url),st=stateFor(acc.id),identity=clients.get(acc.id)?.steamID?.toString()||st.steamId64||'';
+        if(!/^765\d{14}$/.test(identity))throw fail('Conectá la cuenta de Steam para ver sus puntos de restauración.',409);
+        rate(`restore-list:${acc.id}`,60,60000);
+        const id=appId(url.searchParams.get('appid'));
+        let points;try{points=await restorePoints.list(identity,id);}catch{throw fail('Los puntos de restauración no están disponibles ahora.',503);}
+        return json(res,200,{appid:id,storage:restorePoints.status(),points});
+      }
+      if(url.pathname==='/api/restore-points'&&req.method==='POST'){
+        const acc=getAccount(req,url,data),st=stateFor(acc.id),client=clients.get(acc.id),identity=client?.steamID?.toString();
+        if(!isAuthorizedAccount(acc)||!st.connected||!st.tokenAccountMatches||!identity||identity!==st.steamId64)throw fail('Los puntos de restauración necesitan la cuenta de Steam conectada.',409);
+        const id=appId(data.appid),action=['create','preview','restore'].includes(data.action)?data.action:null;
+        if(!action)throw fail('Acción inválida.',400);
+        rate(`restore-${action}:${acc.id}`,action==='restore'?6:20,60000);
+        if(action==='create'){
+          const snapshot=await progressSnapshotRead(client,id,{skipLibrarySummary:true});
+          const point=await restorePoints.save(identity,id,snapshot,{reason:text(String(data.reason||''),120)||'Punto manual',source:'manual'});
+          return json(res,200,{appid:id,pointId:point.id,points:await restorePoints.list(identity,id),message:'📌 Punto de restauración guardado.'});
+        }
+        const point=await restorePoints.get(identity,text(String(data.id||''),64));
+        if(!point||point.appid!==id)throw fail('No se encontró ese punto de restauración para este juego.',404);
+        if(action==='preview'){
+          const diff=diffRestorePoint(point,await progressSnapshotRead(client,id,{skipLibrarySummary:true}),id);
+          return json(res,200,{appid:id,pointId:point.id,createdAt:point.createdAt,reason:point.reason,conflict:diff.conflict,message:diff.message||null,unlock:diff.unlock.map(r=>r.name),lock:diff.lock.map(r=>r.name),counters:diff.counters,changedStats:diff.changes.length,skippedProtected:diff.protectedStats});
+        }
+        if(st.isCollisionPaused)throw fail('Cerrá el juego en tu PC antes de restaurar.',409);
+        if(data.confirmed!==true)throw fail('Confirmá la restauración antes de enviarla.');
+        if(experimentBusy.has(acc.id))throw fail('Ya hay una operación de logros en curso.',409);
+        experimentBusy.add(acc.id);
+        try{
+          const timedActive=Boolean(timedManager.status(acc.id,id)?.active);
+          if(timedActive)timedManager.cancel(acc.id,id);
+          await autoRestorePoint(client,id,await progressSnapshotRead(client,id,{skipLibrarySummary:true}),'Antes de restaurar');
+          const result=await restoreFromPoint(client,id,point,{read:progressSnapshotRead,send:store});
+          return json(res,200,{appid:id,pointId:point.id,timedCancelled:timedActive,...result,points:await restorePoints.list(identity,id)});
         }finally{experimentBusy.delete(acc.id);st.webSessionVersion++;achievementCache.clear();farming(acc,true);}
       }
       if(url.pathname==='/api/achievement/float-search'&&req.method==='GET'){

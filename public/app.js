@@ -1775,6 +1775,7 @@ function switchSamTab(tab='achievements'){
     else renderStatsModal();
   }
   if(tab==='tools'&&currentAchAppId){
+    if(typeof refreshRestorePoints==='function')refreshRestorePoints();
     if(typeof updateModalExternalHunterLinks==='function')updateModalExternalHunterLinks(currentAchAppId);
     refreshTimedStatus();
     refreshAchievementAnalytics();
@@ -1868,7 +1869,7 @@ function closeAchModal() {
   if (activeAccountId && active?.id && currentAchAppId !== null && active?.connected) {
     api('/api/game/inspect-stop', { accountId: activeAccountId }).catch(() => {});
   }
-  achievementLive.stop();liveContext=null;achievementRevision='';observedAchievementChanges.length=0;renderObservedChanges();requirementsContext=null;clearAchievementSelection();modifiedStats.clear();document.body.classList.remove('achievement-open'); achSerial++; if($('achModal').contains(document.activeElement))document.activeElement.blur(); $('achModal').style.display='none';currentAchList=[];currentStatsList=[];currentAchAppId=null;achAccountId=null;$('achCompatibilitySummary').textContent='';$('achListContainer').replaceChildren();$('sharedProgressEffects').replaceChildren();$('sharedProgressSummary').replaceChildren();$('sharedProgressActions').replaceChildren();$('sharedProgressReview').hidden=true;$('gameRequirementsContent').replaceChildren();updateSelectionSummary(); }
+  achievementLive.stop();liveContext=null;achievementRevision='';observedAchievementChanges.length=0;renderObservedChanges();requirementsContext=null;clearAchievementSelection();modifiedStats.clear();document.body.classList.remove('achievement-open'); achSerial++; restorePointsSerial++; if($('restorePointPreview')){$('restorePointPreview').hidden=true;$('restorePointPreview').replaceChildren();} if($('achModal').contains(document.activeElement))document.activeElement.blur(); $('achModal').style.display='none';currentAchList=[];currentStatsList=[];currentAchAppId=null;achAccountId=null;$('achCompatibilitySummary').textContent='';$('achListContainer').replaceChildren();$('sharedProgressEffects').replaceChildren();$('sharedProgressSummary').replaceChildren();$('sharedProgressActions').replaceChildren();$('sharedProgressReview').hidden=true;$('gameRequirementsContent').replaceChildren();updateSelectionSummary(); }
 function liveMatches(context){return context&&context.serial===achSerial&&context.account===activeAccountId&&context.id===currentAchAppId&&$('achModal').style.display==='flex';}
 function liveAllowed(context){return liveMatches(context)&&Boolean(csrf)&&!document.hidden&&navigator.onLine!==false&&active?.connected===true&&!experimentBusy&&!achievementSelection.size&&$('sharedProgressReview').hidden&&currentSamTab==='achievements';}
 function renderObservedChanges(){
@@ -5442,3 +5443,177 @@ if ($('loginTabCredentialsBtn')) {
 if ($('startQrLoginBtn')) {
   $('startQrLoginBtn').addEventListener('click', () => startQrLogin());
 }
+
+// ===== Puntos de restauración por juego =====
+let restorePointsSerial = 0;
+function formatPointDate(iso) {
+  const d = new Date(iso);
+  return Number.isFinite(d.getTime()) ? d.toLocaleString('es-UY', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }) : '';
+}
+async function refreshRestorePoints() {
+  const listBox = $('restorePointsList');
+  if (!listBox || !currentAchAppId) return;
+  const serial = ++restorePointsSerial, appid = currentAchAppId;
+  if (!activeAccountId || !active?.connected) {
+    listBox.replaceChildren(element('p', 'Conectá tu cuenta de Steam para guardar y usar puntos de restauración.', 'pioneer-card-desc'));
+    return;
+  }
+  try {
+    const res = await api(`/api/restore-points?accountId=${encodeURIComponent(activeAccountId)}&appid=${appid}`);
+    if (serial !== restorePointsSerial || appid !== currentAchAppId) return;
+    renderRestorePoints(res);
+  } catch (e) {
+    if (serial === restorePointsSerial) listBox.replaceChildren(element('p', e.message, 'pioneer-card-desc'));
+  }
+}
+function renderRestorePoints(res) {
+  const listBox = $('restorePointsList');
+  if (!listBox) return;
+  const points = Array.isArray(res?.points) ? res.points : [];
+  if (!points.length) {
+    listBox.replaceChildren(element('p', 'Todavía no hay puntos para este juego. Se crean solos antes del próximo cambio, o tocá “Crear punto ahora”.', 'pioneer-card-desc'));
+    return;
+  }
+  const rows = points.map(p => {
+    const row = element('div', undefined, 'restore-row');
+    const info = element('div', undefined, 'restore-info');
+    info.append(
+      element('strong', p.reason || 'Punto'),
+      element('span', `${formatPointDate(p.createdAt)} · ${p.summary?.unlocked ?? '?'}/${p.summary?.total ?? '?'} logros${p.source === 'manual' ? ' · 📌 manual' : ''}`, 'restore-meta')
+    );
+    row.append(info, button('Ver cambios', () => previewRestorePoint(p), 'btn-action-sm sam-quick-btn'));
+    return row;
+  });
+  const storageNote = res?.storage && !res.storage.persistent ? element('p', `Guardado local: se conservan los últimos ${res.storage.perGame} por juego y pueden perderse si Render reinicia. Configurá ACHIEVEMENT_DATABASE_URL para guardarlos en PostgreSQL.`, 'restore-storage-note') : null;
+  listBox.replaceChildren(...rows, ...(storageNote ? [storageNote] : []));
+}
+async function previewRestorePoint(point) {
+  const box = $('restorePointPreview');
+  if (!box || !currentAchAppId) return;
+  box.hidden = false;
+  box.replaceChildren(element('p', '⏳ Comparando con el estado actual en Steam…', 'pioneer-card-desc'));
+  try {
+    const res = await api('/api/restore-points', { accountId: activeAccountId, appid: currentAchAppId, action: 'preview', id: point.id });
+    const title = element('strong', `Volver a: ${point.reason} (${formatPointDate(point.createdAt)})`);
+    if (res.conflict) { box.replaceChildren(title, element('p', res.message, 'restore-warning')); return; }
+    const lines = [];
+    if (res.unlock.length) lines.push(element('p', `🔓 Se desbloquean (${res.unlock.length}): ${res.unlock.slice(0, 12).join(', ')}${res.unlock.length > 12 ? '…' : ''}`));
+    if (res.lock.length) lines.push(element('p', `🔒 Se bloquean (${res.lock.length}): ${res.lock.slice(0, 12).join(', ')}${res.lock.length > 12 ? '…' : ''}`));
+    for (const c of res.counters.slice(0, 8)) lines.push(element('p', `📊 ${c.name}: ${c.before} → ${c.after}`));
+    if (res.skippedProtected.length) lines.push(element('p', `🛡️ No se tocan (protegidas por el juego): ${res.skippedProtected.map(s => s.name).join(', ')}`, 'restore-warning'));
+    if (!res.changedStats) { box.replaceChildren(title, element('p', '✅ El juego ya está en el estado de este punto. No hay nada que restaurar.', 'pioneer-card-desc')); return; }
+    const actions = element('div', undefined, 'sam-row-actions');
+    const confirmBtn = button(`Restaurar este punto (${res.changedStats} estadística${res.changedStats === 1 ? '' : 's'})`, async () => {
+      confirmBtn.disabled = true; confirmBtn.textContent = '⏳ Restaurando…';
+      try {
+        const r = await api('/api/restore-points', { accountId: activeAccountId, appid: currentAchAppId, action: 'restore', id: point.id, confirmed: true });
+        notice(`${r.outcome === 'confirmed' ? '✅' : '⚠️'} ${r.message}${r.timedCancelled ? ' Se canceló el programa automático de este juego.' : ''}`);
+        box.replaceChildren(element('p', r.message, r.outcome === 'confirmed' ? 'pioneer-card-desc' : 'restore-warning'));
+        renderRestorePoints(r);
+        forceRefreshAchievements();
+      } catch (e) { notice(e.message); confirmBtn.disabled = false; confirmBtn.textContent = 'Reintentar restauración'; }
+    }, 'btn-purple sam-quick-btn');
+    actions.append(confirmBtn, button('Cancelar', () => { box.hidden = true; box.replaceChildren(); }, 'btn-action-sm sam-quick-btn'));
+    box.replaceChildren(title, ...lines, actions);
+  } catch (e) {
+    box.replaceChildren(element('p', e.message, 'restore-warning'));
+  }
+}
+if ($('restorePointCreateBtn')) $('restorePointCreateBtn').addEventListener('click', async () => {
+  if (!activeAccountId || !currentAchAppId) return notice(t('liveActionNotice'));
+  const btn = $('restorePointCreateBtn');
+  btn.disabled = true;
+  try {
+    const r = await api('/api/restore-points', { accountId: activeAccountId, appid: currentAchAppId, action: 'create' });
+    notice(r.message || 'Punto guardado.');
+    renderRestorePoints(r);
+  } catch (e) { notice(e.message); } finally { btn.disabled = false; }
+});
+
+// ===== Auditor de residuos =====
+const auditState = { running: false, stop: false, results: [] };
+const AUDIT_ORDER = { residue: 0, warning: 1, pending: 2, unreadable: 3, clean: 4, no_achievements: 5 };
+function renderAuditResults() {
+  const box = $('auditResults');
+  if (!box) return;
+  const list = [...auditState.results].sort((a, b) => (AUDIT_ORDER[a.status] ?? 9) - (AUDIT_ORDER[b.status] ?? 9));
+  const counts = list.reduce((acc, g) => { acc[g.status] = (acc[g.status] || 0) + 1; return acc; }, {});
+  if ($('auditSummary')) $('auditSummary').textContent = list.length ? `${counts.residue || 0} con residuos · ${counts.warning || 0} avisos · ${list.length} revisados` : 'Sin escanear';
+  const cards = [];
+  for (const g of list) {
+    if (!['residue', 'warning', 'pending'].includes(g.status)) continue;
+    const card = element('div', undefined, `audit-card audit-${g.status}`);
+    const head = element('div', undefined, 'audit-card-head');
+    const label = g.status === 'residue' ? (g.verifiedByLibrary ? '🧹 Residuo en el perfil' : '🧹 Posible residuo') : g.status === 'pending' ? '⏳ Perfil actualizándose' : '⚠️ Aviso';
+    head.append(element('strong', `${g.name} (#${g.appid})`), element('span', label, 'audit-pill'));
+    card.append(head);
+    const real = `Real: ${g.statsUnlocked}/${g.total}`;
+    card.append(element('p', g.libraryUnlocked !== null ? `${real} · El perfil de Steam cuenta ${g.libraryUnlocked}` : `${real} · Steam no informó el contador del perfil`, 'audit-line'));
+    if (g.residualCount) {
+      const names = g.residual.slice(0, 6).map(r => r.name).join(', ');
+      const note = g.status === 'pending' ? 'Quitados hace poco desde el panel; Steam actualiza el perfil con demora.' : 'Bloqueados, pero Steam conserva su fecha de desbloqueo.';
+      card.append(element('p', `${g.residualCount} con fecha residual: ${names}${g.residualCount > 6 ? '…' : ''}. ${note}`, 'audit-line'));
+    }
+    if (g.reunlockRiskCount) {
+      const names = g.reunlockRisks.slice(0, 4).map(r => `${r.name} (${r.current}/${r.goal})`).join(', ');
+      card.append(element('p', `🔁 El juego puede volver a desbloquear: ${names}. Para dejarlos bloqueados, bloquealos con reseteo de contador.`, 'audit-line'));
+    }
+    if (g.status === 'residue' && g.cleanable?.length) {
+      const row = element('div', undefined, 'sam-row-actions');
+      const cleanBtn = button(`🧹 Limpiar ${g.cleanable.length} residuo${g.cleanable.length === 1 ? '' : 's'}`, async () => {
+        if (cleanBtn.dataset.armed !== '1') {
+          cleanBtn.dataset.armed = '1';
+          cleanBtn.textContent = `Confirmar: se guarda un punto de restauración y se limpian ${g.cleanable.length}`;
+          return;
+        }
+        cleanBtn.disabled = true; cleanBtn.textContent = '⏳ Limpiando…';
+        try {
+          const r = await api('/api/audit/residue/fix', { accountId: activeAccountId, appid: g.appid, confirmed: true });
+          notice(r.message);
+          const idx = auditState.results.findIndex(x => x.appid === g.appid);
+          if (idx >= 0 && r.after) auditState.results[idx] = { ...auditState.results[idx], ...r.after, fixMessage: r.message };
+          renderAuditResults();
+        } catch (e) { notice(e.message); cleanBtn.disabled = false; cleanBtn.dataset.armed = ''; cleanBtn.textContent = '🧹 Reintentar limpieza'; }
+      }, 'btn-purple sam-quick-btn');
+      row.append(cleanBtn);
+      card.append(row);
+    }
+    if (g.fixMessage) card.append(element('p', g.fixMessage, 'audit-line audit-fix'));
+    cards.push(card);
+  }
+  const quiet = (counts.clean || 0) + (counts.no_achievements || 0) + (counts.unreadable || 0);
+  if (quiet) cards.push(element('p', `✅ ${counts.clean || 0} sin residuos · ${counts.no_achievements || 0} sin logros · ${counts.unreadable || 0} sin respuesta de Steam`, 'audit-quiet'));
+  if (!cards.length && list.length) cards.push(element('p', '✅ No se encontraron residuos.', 'audit-quiet'));
+  box.replaceChildren(...cards);
+}
+async function runResidueAudit(scope) {
+  if (auditState.running) return;
+  if (!activeAccountId || !active?.connected) return notice('Conectá tu cuenta de Steam para auditar.');
+  auditState.running = true; auditState.stop = false; auditState.results = [];
+  const bar = $('auditProgressFill'), text = $('auditProgressText');
+  $('auditProgress').hidden = false; $('auditStopBtn').hidden = false;
+  for (const id of ['auditScanListedBtn', 'auditScanOwnedBtn']) $(id).disabled = true;
+  let cursor = 0, revision = '', total = 0;
+  try {
+    while (!auditState.stop) {
+      const res = await api(`/api/audit/residue?accountId=${encodeURIComponent(activeAccountId)}&scope=${scope}&cursor=${cursor}${revision ? `&revision=${revision}` : ''}`);
+      revision = res.revision; total = res.totalGames; cursor = res.nextCursor;
+      auditState.results.push(...res.games);
+      if (bar) bar.style.width = `${total ? Math.round(cursor / total * 100) : 100}%`;
+      if (text) text.textContent = `${cursor}/${total} juegos revisados`;
+      renderAuditResults();
+      if (res.complete || !res.games.length) break;
+    }
+    if (text) text.textContent = auditState.stop ? `Detenido: ${cursor}/${total} juegos revisados` : `Listo: ${total} juego${total === 1 ? '' : 's'} revisado${total === 1 ? '' : 's'}`;
+  } catch (e) {
+    notice(e.message);
+    if (text) text.textContent = `Se detuvo: ${e.message}`;
+  } finally {
+    auditState.running = false;
+    $('auditStopBtn').hidden = true;
+    for (const id of ['auditScanListedBtn', 'auditScanOwnedBtn']) $(id).disabled = false;
+  }
+}
+if ($('auditScanListedBtn')) $('auditScanListedBtn').addEventListener('click', () => runResidueAudit('listed'));
+if ($('auditScanOwnedBtn')) $('auditScanOwnedBtn').addEventListener('click', () => runResidueAudit('owned'));
+if ($('auditStopBtn')) $('auditStopBtn').addEventListener('click', () => { auditState.stop = true; });

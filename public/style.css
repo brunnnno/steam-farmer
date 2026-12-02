@@ -4753,6 +4753,30 @@ input:focus, select:focus, textarea:focus { border-color: var(--sf-accent) !impo
 .sched-health-chip.warn { color: #ffc56b; border-color: rgba(244, 183, 64, .35); background: rgba(244, 183, 64, .08); }
 .sched-job-card-retry { border-color: rgba(244, 183, 64, .35) !important; }
 
+/* Puntos de restauración */
+.restore-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
+.restore-list { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.restore-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 9px 11px; border-radius: 11px; background: var(--sf-bg); border: 1px solid var(--sf-line); }
+.restore-info { display: flex; flex-direction: column; min-width: 0; }
+.restore-info strong { font-size: .86rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.restore-meta { font-size: .74rem; color: var(--sf-text-3); }
+.restore-preview { margin-top: 10px; padding: 11px 12px; border-radius: 12px; background: var(--sf-surface-3); border: 1px solid var(--sf-accent-line); display: flex; flex-direction: column; gap: 6px; font-size: .84rem; }
+.restore-warning { color: #ffc56b !important; font-size: .82rem; }
+.restore-storage-note { font-size: .74rem; color: var(--sf-text-3); margin-top: 4px; }
+
+/* Auditor de residuos */
+.audit-progress { display: flex; flex-direction: column; gap: 6px; margin: 10px 0; }
+.audit-progress-text, .audit-quiet { font-size: .8rem; color: var(--sf-text-2); }
+.audit-results { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.audit-card { padding: 11px 12px; border-radius: 12px; background: var(--sf-surface-2); border: 1px solid var(--sf-line); display: flex; flex-direction: column; gap: 5px; }
+.audit-card.audit-residue { box-shadow: inset 3px 0 0 var(--sf-violet); }
+.audit-card.audit-warning { box-shadow: inset 3px 0 0 var(--sf-warn); }
+.audit-card.audit-pending { box-shadow: inset 3px 0 0 var(--sf-accent); }
+.audit-card-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.audit-pill { font-size: .72rem; font-weight: 650; padding: 2px 9px; border-radius: 999px; background: var(--sf-surface-3); border: 1px solid var(--sf-line); color: var(--sf-text-2); }
+.audit-line { font-size: .82rem; color: var(--sf-text-2); line-height: 1.45; }
+.audit-fix { color: var(--sf-ok); }
+
 /* ---------- Tablet ---------- */
 @media (max-width: 900px) {
   .landing-features-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }

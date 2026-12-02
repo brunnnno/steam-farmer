@@ -2265,3 +2265,61 @@ test('PIN-free auto-session, direct 1-click unlock/remove, SamRewritten statisti
   assert.ok(htmlIndex.includes("id=\"steamQrImage\""));
   assert.ok(htmlIndex.includes("id=\"startQrLoginBtn\""));
 });
+
+test('residue auditor and restore points work end-to-end through the API with automatic points before changes', async t => {
+  const Schema = require('steam-user/protobufs/generated/_load.js'), EMsg = require('steam-user/enums/EMsg');
+  function kv(obj){const p=[];for(const[k,v]of Object.entries(obj))p.push(Buffer.from([typeof v==='object'?0:1]),Buffer.from(k+'\0'),typeof v==='object'?kv(v):Buffer.from(String(v)+'\0'));p.push(Buffer.from([8]));return Buffer.concat(p);}
+  const schema = kv({'550':{stats:{'1':{type:'4',bits:{'0':{name:'CACHE_AND_CARRY',display:{name:{english:'Cache and Carry'}}},'1':{name:'OTHER',display:{name:{english:'Other'}}},'2':{name:'THIRD',display:{name:{english:'Third'}}}}},'2':{type:'INT',name:'JUMPS'}}}});
+  const past = Math.floor(Date.now()/1000) - 7200;
+  const server = { stats: new Map([[1, 0b010], [2, 4]]), times: [past, past, 0], crc: 900, library: 2 };
+  const client = new EventEmitter();
+  client.steamID = { toString: () => '76561198000000001' }; client._currentJobID = 0; client._jobs = new Map(); client.playingState = { blocked: false };
+  client.gamesPlayed = () => {}; client.setPersona = () => {}; client.logOff = () => {}; client.webLogOn = () => {};
+  client._send = (h, body, cb) => {
+    if (h.msg === EMsg.ClientGetUserStats) queueMicrotask(() => cb(Buffer.from(Schema.CMsgClientGetUserStatsResponse.encode({ game_id: '550', eresult: 1, crc_stats: server.crc, schema, stats: [...server.stats].map(([stat_id, stat_value]) => ({ stat_id, stat_value })), achievement_blocks: [{ achievement_id: 1, unlock_time: server.times }] }).finish()), { msg: EMsg.ClientGetUserStatsResponse }));
+    else if (h.msg === EMsg.ClientStoreUserStats2) {
+      const w = Schema.CMsgClientStoreUserStats2.decode(body), stale = Number(w.crc_stats) !== server.crc;
+      if (!stale) { for (const s of w.stats || []) { const before = server.stats.get(s.stat_id) ?? 0, next = s.stat_value >>> 0, value = w.explicit_reset ? next : (s.stat_id === 1 ? (before | next) >>> 0 : Math.max(before, next)); if (s.stat_id === 1) for (let b = 0; b < 3; b++) { if (!((before >> b) & 1) && ((value >> b) & 1)) server.times[b] = Math.floor(Date.now()/1000); if (((before >> b) & 1) && !((value >> b) & 1) && w.explicit_reset) server.times[b] = 0; } server.stats.set(s.stat_id, value); } server.crc++; }
+      queueMicrotask(() => cb(Buffer.from(Schema.CMsgClientStoreUserStatsResponse.encode({ game_id: '550', eresult: 1, crc_stats: server.crc, stats_out_of_date: stale, stats_failed_validation: [] }).finish()), { msg: EMsg.ClientStoreUserStatsResponse }));
+    } else if (h.proto?.target_job_name === 'Player.GetAchievementsProgress#1') queueMicrotask(() => cb(Buffer.from(Schema.CPlayer_GetAchievementsProgress_Response.encode({ achievement_progress: [{ appid: 550, unlocked: server.library, total: 3, cache_time: past }] }).finish()), { msg: EMsg.ServiceMethodResponse, proto: { target_job_name: 'Player.GetAchievementsProgress#1', eresult: 1 } }));
+  };
+  const previous = process.env.STEAM_REFRESH_TOKEN; process.env.STEAM_REFRESH_TOKEN = token(); let f;
+  try { f = await fixture(t, { accounts: [{ id: 'main', name: 'Main', games: [550], gameNames: { 550: 'Left 4 Dead 2' } }] }); }
+  finally { if (previous === undefined) delete process.env.STEAM_REFRESH_TOKEN; else process.env.STEAM_REFRESH_TOKEN = previous; }
+  await f.login(); await f.request('/api/status');
+  f.app.clients.set('main', client); Object.assign(f.app.states.get('main'), { connected: true, tokenAccountMatches: true, steamId64: '76561198000000001' });
+
+  // Auditor: CACHE_AND_CARRY tiene el bit en 0 pero fecha retenida y el perfil cuenta 2 → residuo real.
+  const scan = await f.request('/api/audit/residue?accountId=main&scope=listed');
+  assert.equal(scan.response.status, 200, JSON.stringify(scan.data));
+  assert.equal(scan.data.complete, true); assert.equal(scan.data.writesSent, 0);
+  assert.equal(scan.data.games[0].status, 'residue'); assert.deepEqual(scan.data.games[0].cleanable, ['CACHE_AND_CARRY']);
+  assert.equal((await f.request('/api/audit/residue/fix', { accountId: 'main', appid: 550 })).response.status, 400, 'cleaning needs explicit confirmation');
+  const fixed = await f.request('/api/audit/residue/fix', { accountId: 'main', appid: 550, confirmed: true });
+  assert.equal(fixed.response.status, 200, JSON.stringify(fixed.data));
+  assert.equal(fixed.data.outcome, 'confirmed'); assert.equal(fixed.data.remainingResidual, 0);
+  assert.equal(server.times[0], 0, 'the retained date was really cleared'); assert.equal(server.stats.get(1), 0b010, 'OTHER untouched');
+
+  // La limpieza dejó un punto automático previo.
+  let list = await f.request('/api/restore-points?accountId=main&appid=550');
+  assert.equal(list.response.status, 200); assert.match(list.data.points[0].reason, /Antes de limpiar 1 residuo/);
+
+  // Punto manual → cambio por fila desde el panel (punto automático) → vista previa → restaurar.
+  const created = await f.request('/api/restore-points', { accountId: 'main', appid: 550, action: 'create', reason: 'Mi estado bueno' });
+  assert.equal(created.response.status, 200, JSON.stringify(created.data));
+  server.stats.set(2, 6); // progreso jugando: el estado ya no es igual al punto manual
+  const change = await f.request('/api/achievement/change', { accountId: 'main', appid: 550, confirmed: true, directApply: true, selection: [{ apiname: 'OTHER', action: 'remove' }] });
+  assert.equal(change.response.status, 200, JSON.stringify(change.data)); assert.equal(server.stats.get(1), 0);
+  list = await f.request('/api/restore-points?accountId=main&appid=550');
+  assert.match(list.data.points[0].reason, /Antes de bloquear 1 logro/);
+  const good = list.data.points.find(p => p.reason === 'Mi estado bueno');
+  const preview = await f.request('/api/restore-points', { accountId: 'main', appid: 550, action: 'preview', id: good.id });
+  assert.equal(preview.response.status, 200); assert.deepEqual(preview.data.unlock, ['Other']); assert.deepEqual(preview.data.lock, []);
+  assert.deepEqual(preview.data.counters.map(c => [c.name, c.before, c.after]), [['JUMPS', 6, 4]]);
+  assert.equal((await f.request('/api/restore-points', { accountId: 'main', appid: 550, action: 'restore', id: good.id })).response.status, 400, 'restore needs explicit confirmation');
+  const restored = await f.request('/api/restore-points', { accountId: 'main', appid: 550, action: 'restore', id: good.id, confirmed: true });
+  assert.equal(restored.response.status, 200, JSON.stringify(restored.data));
+  assert.equal(restored.data.outcome, 'confirmed'); assert.equal(server.stats.get(1), 0b010); assert.equal(server.stats.get(2), 4);
+  assert.ok(restored.data.points.some(p => p.reason === 'Antes de restaurar'), 'restoring is itself undoable');
+  assert.equal((await f.request('/api/restore-points', { accountId: 'main', appid: 550, action: 'preview', id: '00000000-0000-4000-8000-000000000000' })).response.status, 404);
+});

@@ -187,6 +187,15 @@
 
       <div id="achToolsPanel" hidden>
         <div class="sam-tools-grid">
+          <section id="restorePointsSection" class="ach-impact-review restore-points-card">
+            <div class="restore-head">
+              <div><span class="pioneer-badge">SEGURIDAD · DESHACER</span><h3 style="margin-top:6px;">🕒 Puntos de restauración</h3></div>
+              <button id="restorePointCreateBtn" type="button" class="btn-action-sm sam-quick-btn">📌 Crear punto ahora</button>
+            </div>
+            <p class="pioneer-card-desc">Antes de cada cambio se guarda automáticamente el estado de este juego (logros y contadores). Podés ver exactamente qué cambiaría y volver atrás; restaurar también guarda un punto, así que se puede deshacer.</p>
+            <div id="restorePointsList" class="restore-list"></div>
+            <div id="restorePointPreview" class="restore-preview" hidden></div>
+          </section>
           <section class="ach-impact-review pioneer-cloner-card">
             <div class="pioneer-cloner-header">
               <div>
@@ -891,6 +900,26 @@
         <button id="btnFillCollectorRelics" type="button"></button>
       </div>
 
+      <details id="residueAuditPanel" class="cards-panel audit-panel" aria-label="Auditor de residuos de logros">
+        <summary class="cards-panel-heading">
+          <div>
+            <span class="eyebrow">AUDITOR · SOLO LECTURA</span>
+            <h3>🧹 Auditor de residuos de logros <span class="cards-disclosure" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none"><path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></h3>
+          </div>
+          <span id="auditSummary" class="cards-summary">Sin escanear</span>
+        </summary>
+        <p class="pioneer-card-desc">Busca logros que tu perfil de Steam sigue contando aunque ya estén bloqueados, contadores del perfil que no coinciden con el estado real y logros que el juego podría volver a desbloquear solo. Escanear no cambia nada.</p>
+        <div class="sam-row-actions">
+          <button id="auditScanListedBtn" type="button" class="btn-main sam-quick-btn">Escanear mis juegos</button>
+          <button id="auditScanOwnedBtn" type="button" class="btn-action-sm sam-quick-btn">Escanear biblioteca completa</button>
+          <button id="auditStopBtn" type="button" class="btn-clear sam-quick-btn" hidden>Detener</button>
+        </div>
+        <div id="auditProgress" class="audit-progress" hidden>
+          <div class="progress-bar-bg"><div id="auditProgressFill" class="progress-bar-fill" style="width:0%"></div></div>
+          <span id="auditProgressText" class="audit-progress-text"></span>
+        </div>
+        <div id="auditResults" class="audit-results" aria-live="polite"></div>
+      </details>
       <details id="automationsPanel" class="cards-panel automations-panel" aria-label="Active Automations &amp; Tasks">
         <summary class="cards-panel-heading">
           <div>

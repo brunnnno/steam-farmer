@@ -1860,3 +1860,123 @@ test('legal pacing with HLTB target hours builds finite, non-overlapping session
   }
 });
 })();
+
+// === [audit-and-restore-points.test.js] ===
+(() => {
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),{EventEmitter}=require('node:events');
+const Schema=require('steam-user/protobufs/generated/_load.js'),EMsg=require('steam-user/enums/EMsg');
+const {requestSnapshot,noteAchievementWrites,recentRemovalKeys}=require('../lib/steam-protocol');
+const {auditSnapshot,auditBatch,auditListedGames}=require('../lib/achievement-audit');
+const {RestorePointStore,pointFromSnapshot,diffRestorePoint,restoreFromPoint}=require('../lib/restore-points');
+const {store}=require('../lib/achievement-writer');
+function kv(obj){const p=[];for(const[k,v]of Object.entries(obj))p.push(Buffer.from([typeof v==='object'?0:1]),Buffer.from(k+'\0'),typeof v==='object'?kv(v):Buffer.from(String(v)+'\0'));p.push(Buffer.from([8]));return Buffer.concat(p);}
+const SID='76561198000000001',past=Math.floor(Date.now()/1000)-7200;
+const schemaDef={'550':{stats:{'1':{type:'4',bits:{'0':{name:'CACHE_AND_CARRY',display:{name:{english:'Cache and Carry'}}},'1':{name:'OTHER',display:{name:{english:'Other'}}},'2':{name:'JUMPER',display:{name:{english:'Jumper'}},progress:{max_val:'10',value:{operation:'statvalue',operand1:'JUMPS'}}}}},'2':{type:'INT',name:'JUMPS'},'3':{type:'INT',name:'SERVER_STAT',permission:'2'}}}};
+const schema=kv(schemaDef);
+// Steam falso: CRC obligatorio; explicit_reset fija valores exactos (y borra la fecha de un bit que baja); sin reset solo sube.
+function steam({stats={1:0b011,2:3,3:7},times=[past,past,0],library=null}={}){
+  const server={stats:new Map(Object.entries(stats).map(([k,v])=>[Number(k),v>>>0])),times:[...times],crc:500,writes:[],stale:0,library};
+  const c=new EventEmitter();c.steamID={toString:()=>SID};c._currentJobID=0;c._jobs=new Map();c.playingState={blocked:false};
+  c._send=(h,body,cb)=>{
+    if(h.msg===EMsg.ClientGetUserStats){queueMicrotask(()=>cb(Buffer.from(Schema.CMsgClientGetUserStatsResponse.encode({game_id:'550',eresult:1,crc_stats:server.crc,schema,stats:[...server.stats].map(([stat_id,stat_value])=>({stat_id,stat_value})),achievement_blocks:[{achievement_id:1,unlock_time:server.times}]}).finish()),{msg:EMsg.ClientGetUserStatsResponse}));}
+    else if(h.msg===EMsg.ClientStoreUserStats2){
+      const w=Schema.CMsgClientStoreUserStats2.decode(body);server.writes.push(w);const stale=Number(w.crc_stats)!==server.crc;
+      if(stale)server.stale++;else{
+        for(const s of w.stats||[]){
+          if(s.stat_id===3)continue;// protegida
+          const before=server.stats.get(s.stat_id)??0,next=s.stat_value>>>0,value=w.explicit_reset?next:(s.stat_id===1?(before|next)>>>0:Math.max(before,next));
+          if(s.stat_id===1)for(let b=0;b<3;b++){const was=(before>>b)&1,now=(value>>b)&1;if(!was&&now)server.times[b]=Math.floor(Date.now()/1000);if(was&&!now&&w.explicit_reset)server.times[b]=0;}
+          server.stats.set(s.stat_id,value);
+        }server.crc++;}
+      queueMicrotask(()=>cb(Buffer.from(Schema.CMsgClientStoreUserStatsResponse.encode({game_id:'550',eresult:1,crc_stats:server.crc,stats_out_of_date:stale,stats_failed_validation:[]}).finish()),{msg:EMsg.ClientStoreUserStatsResponse}));
+    }else if(h.proto?.target_job_name==='Player.GetAchievementsProgress#1'&&server.library!==null){
+      queueMicrotask(()=>cb(Buffer.from(Schema.CPlayer_GetAchievementsProgress_Response.encode({achievement_progress:[{appid:550,unlocked:server.library,total:3,cache_time:past}]}).finish()),{msg:EMsg.ServiceMethodResponse,proto:{target_job_name:'Player.GetAchievementsProgress#1',eresult:1}}));
+    }
+  };
+  return {client:c,server};
+}
+const read=(c,id,o)=>requestSnapshot(c,id,o);
+
+test('the auditor separates real profile residue, harmless dates, pending removals and re-unlock risks',async()=>{
+  const residue=steam({stats:{1:0b010,2:3},times:[past,past,0],library:2});
+  const a=auditSnapshot(await read(residue.client,550,{skipReconcile:true}),550);
+  assert.equal(a.status,'residue');assert.equal(a.profileShowsResidue,true);assert.deepEqual(a.cleanable,['CACHE_AND_CARRY']);
+  const harmless=steam({stats:{1:0b010,2:3},times:[past,past,0],library:1});
+  const h=auditSnapshot(await read(harmless.client,550,{skipReconcile:true}),550);
+  assert.equal(h.status,'clean');assert.equal(h.residualCount,1,'leftover date is reported but harmless when the profile agrees');
+  const p=auditSnapshot(await read(residue.client,550,{skipReconcile:true}),550,{suppressKeys:new Set(['1:0'])});
+  assert.equal(p.status,'pending');assert.equal(p.pendingLibraryUpdate,true);
+  const unverified=steam({stats:{1:0b010,2:3},times:[past,past,0]});
+  const u=auditSnapshot(await read(unverified.client,550,{skipLibrarySummary:true}),550);
+  assert.equal(u.status,'residue');assert.equal(u.verifiedByLibrary,false);
+  const risk=steam({stats:{1:0b011,2:12},times:[past,past,0],library:2});
+  const r=auditSnapshot(await read(risk.client,550,{skipReconcile:true}),550);
+  assert.equal(r.status,'warning');assert.deepEqual(r.reunlockRisks.map(x=>[x.apiname,x.current,x.goal]),[['JUMPER',12,10]]);
+  const reconciled=await read(residue.client,550);// reconciliación con el resumen: el auditor igual usa los valores reales
+  assert.equal(auditSnapshot(reconciled,550).statsUnlocked,1);
+});
+
+test('audit batches are bounded, paginated and never write',async()=>{
+  const {client,server}=steam({library:2});
+  const games=[{appid:550,name:'L4D2'},{appid:551,name:'Sin logros'},{appid:550,name:'Otra vez'}];
+  const readMaybe=(c,id,o)=>id===551?Promise.reject(Object.assign(new Error('Steam did not return usable achievement definitions.'),{status:502})):read(c,550,o);
+  const first=await auditBatch(client,games,0,{read:readMaybe,batchSize:2});
+  assert.equal(first.nextCursor,2);assert.equal(first.complete,false);assert.equal(first.games[1].status,'no_achievements');
+  const second=await auditBatch(client,games,2,{read:readMaybe,batchSize:2});
+  assert.equal(second.complete,true);assert.equal(server.writes.length,0);
+  await assert.rejects(auditBatch(client,games,9,{read:readMaybe}),/Invalid audit position/);
+  assert.deepEqual(auditListedGames({games:[550,'551',0],platinumBacklog:[{appid:552},550],gameNames:{550:'L4D2'}}).map(g=>g.appid),[550,551,552]);
+});
+
+test('restore points are bounded, deduplicated, isolated per Steam account and keep no payload in listings',async()=>{
+  const file=path.join(fs.mkdtempSync(path.join(os.tmpdir(),'sf-rp-')),'restore-points.json');
+  const storeRp=new RestorePointStore({file,localPerGame:3});
+  const {client,server}=steam();
+  const snap=await read(client,550,{skipLibrarySummary:true});
+  const p1=await storeRp.save(SID,550,snap,{reason:'Antes de bloquear 1 logro'});
+  const dup=await storeRp.save(SID,550,snap,{reason:'otro'});
+  assert.equal(dup.deduplicated,true);assert.equal(dup.id,p1.id);
+  const manual=await storeRp.save(SID,550,snap,{reason:'Punto manual',source:'manual'});
+  assert.notEqual(manual.id,p1.id);
+  for(let i=0;i<4;i++){server.stats.set(2,10+i);await storeRp.save(SID,550,await read(client,550,{skipLibrarySummary:true}),{reason:'cambio '+i});}
+  const list=await storeRp.list(SID,550);
+  assert.equal(list.length,3);assert.ok(list.every(p=>!p.payload));assert.equal(list[0].reason,'cambio 3');
+  assert.equal(list[0].summary.unlocked,2);
+  assert.ok((await storeRp.get(SID,list[0].id)).payload.stats.length>=3);
+  assert.equal(await storeRp.get('76561198000000002',list[0].id),null,'another account cannot read this point');
+});
+
+test('restoring a point shows an exact diff, skips protected stats and verifies the result with a valid CRC chain',async()=>{
+  const {client,server}=steam({stats:{1:0b011,2:3,3:7},times:[past,past,0]});
+  const point=pointFromSnapshot(await read(client,550,{skipLibrarySummary:true}),550,{reason:'antes'});
+  // Después del punto: se quitó CACHE_AND_CARRY, se desbloqueó JUMPER y cambiaron los contadores.
+  server.stats.set(1,0b110);server.stats.set(2,10);server.stats.set(3,99);
+  const diff=diffRestorePoint(point,await read(client,550,{skipLibrarySummary:true}),550);
+  assert.equal(diff.conflict,null);
+  assert.deepEqual(diff.unlock.map(r=>r.apiname),['CACHE_AND_CARRY']);
+  assert.deepEqual(diff.lock.map(r=>r.apiname),['JUMPER']);
+  assert.deepEqual(diff.counters.map(c=>[c.name,c.before,c.after]),[['JUMPS',10,3]]);
+  assert.deepEqual(diff.protectedStats.map(p=>p.name),['SERVER_STAT']);
+  const result=await restoreFromPoint(client,550,point,{read,send:store});
+  assert.equal(result.outcome,'confirmed');
+  assert.equal(server.stats.get(1),0b011);assert.equal(server.stats.get(2),3);assert.equal(server.stats.get(3),99,'protected stat untouched');
+  assert.equal(server.stale,0);assert.ok(server.writes.every(w=>!(w.stats||[]).some(s=>s.stat_id===3)));
+  assert.ok(recentRemovalKeys(client,550).has('1:2'),'the relocked bit is protected from library resurrection');
+  const again=await restoreFromPoint(client,550,point,{read,send:store});
+  assert.equal(again.outcome,'already');
+  const otherSchema={...point,payload:{...point.payload,schemaHash:'0'.repeat(64)}};
+  await assert.rejects(restoreFromPoint(client,550,otherSchema,{read,send:store}),/cambió su lista/);
+});
+
+test('the PostgreSQL store scopes every query by Steam account and prunes per game',async()=>{
+  const calls=[];const pool={query:async(sql,params=[])=>{calls.push([String(sql).replace(/\s+/g,' ').trim(),params]);return {rows:[]};}};
+  const rp=new RestorePointStore({pool,perGame:20});
+  const {client}=steam();
+  const point=await rp.save(SID,550,await read(client,550,{skipLibrarySummary:true}),{reason:'r'});
+  assert.ok(calls.some(([s,p])=>/^INSERT INTO steamfarmer_restore_points/.test(s)&&p[0]===point.id&&p[1]===SID&&p[2]===550));
+  assert.ok(calls.some(([s,p])=>/DELETE FROM steamfarmer_restore_points .* OFFSET \$3/.test(s)&&p[0]===SID&&p[2]===20));
+  await rp.get(SID,point.id);await rp.list(SID,550);
+  assert.ok(calls.filter(([s])=>/^SELECT/.test(s)).every(([s,p])=>/steam_id = \$1/.test(s)&&p[0]===SID));
+  assert.equal(await rp.get(SID,'not-a-uuid'),null);
+});
+})();
