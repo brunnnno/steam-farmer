@@ -1613,3 +1613,35 @@ test('changed schemas, extra stats and a mismatched write acknowledgement never 
 });
 
 })();
+
+// === [proto-wire.test.js] ===
+(() => {
+const test=require('node:test'),assert=require('node:assert/strict');
+const SteamUser=require('steam-user'),Schema=require('steam-user/protobufs/generated/_load.js'),EMsg=require('steam-user/enums/EMsg');
+const {protoRegistry,prepareBody,installSendShim,decodeFields,fieldNumber}=require('../lib/proto-wire');
+test('hand-encoded Buffers for registered EMsgs survive steam-user re-encoding instead of arriving empty',()=>{
+  const wire=Buffer.from(Schema.CMsgClientChangeStatus.encode({persona_state:1,player_name:'SteamFarmer',persona_state_flags:3844}).finish());
+  // Sin el shim, steam-user hace Proto.encode(Buffer) y el mensaje sale vacío.
+  assert.equal(Schema.CMsgClientChangeStatus.encode(wire).finish().length,0);
+  const prepared=prepareBody(EMsg.ClientChangeStatus,wire);
+  assert.deepEqual(Buffer.from(Schema.CMsgClientChangeStatus.encode(prepared).finish()),wire);
+  const reg=protoRegistry();
+  for(const name of ['ClientChangeStatus','ClientGamesPlayed','ClientRichPresenceUpload','ClientRequestFreeLicense'])assert.ok(reg.has(EMsg[name]),name);
+  for(const name of ['ClientUCMAddScreenshot','ClientGetUserStats','ServiceMethodCallFromClient'])assert.equal(reg.has(EMsg[name]),false,name);
+  const raw=Buffer.from([1,2,3]);assert.equal(prepareBody(EMsg.ClientUCMAddScreenshot,raw),raw);
+  const plain={persona_state:1};assert.equal(prepareBody(EMsg.ClientChangeStatus,plain),plain);
+});
+test('send shim is installed once on SteamUser and forwards decoded bodies with the same header and callback',()=>{
+  assert.equal(SteamUser.prototype.__sfWireSendShim===true||installSendShim(SteamUser)===true,true);
+  assert.equal(installSendShim(SteamUser),false);
+  const calls=[];class Fake{_send(h,b,cb){calls.push({h,b,cb});}}installSendShim(Fake);
+  const wire=Buffer.from(Schema.CMsgClientGamesPlayed.encode({games_played:[{game_id:'730'}]}).finish()),cb=()=>{};
+  new Fake()._send({msg:EMsg.ClientGamesPlayed,proto:{}},wire,cb);
+  assert.equal(calls[0].h.msg,EMsg.ClientGamesPlayed);assert.equal(calls[0].cb,cb);assert.equal(String(calls[0].b.games_played[0].game_id),'730');
+});
+test('wire decoder reads nested loyalty summaries without steam-user schemas',()=>{
+  const summary=Buffer.from([0x08,0xc4,0x90,0x01,0x18,0xe8,0x20]),buf=Buffer.concat([Buffer.from([0x0a,summary.length]),summary]);
+  const s=decodeFields(decodeFields(buf)[1][0]);assert.equal(fieldNumber(s,1),18500);assert.equal(fieldNumber(s,3),4200);assert.equal(fieldNumber(s,9),0);
+  assert.deepEqual(decodeFields(Buffer.alloc(0)),{});
+});
+})();

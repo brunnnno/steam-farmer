@@ -1594,14 +1594,12 @@ test('PIN-free auto-session, direct 1-click unlock/remove, SamRewritten statisti
         if (method === "AccountPrivateApps.ToggleAppPrivacy#1") {
           queueMicrotask(() => cb(Buffer.alloc(0), { msg: EMsg.ServiceMethodResponse, proto: { eresult: 1 } }));
         } else if (method === "LoyaltyRewards.GetSummary#1") {
-          const respBuf = Buffer.from(Schema.CLoyaltyRewards_GetSummary_Response.encode({
-            summary: { points: 18500, points_spent: 4200 }
-          }).finish());
+          // summary(1){ points=1:18500, points_earned=2:22700, points_spent=3:4200 } en wire-format crudo
+          const summary = Buffer.from([0x08, 0xc4, 0x90, 0x01, 0x10, 0xac, 0xb1, 0x01, 0x18, 0xe8, 0x20]);
+          const respBuf = Buffer.concat([Buffer.from([0x0a, summary.length]), summary]);
           queueMicrotask(() => cb(respBuf, { msg: EMsg.ServiceMethodResponse, proto: { eresult: 1 } }));
         } else if (method === "Quest.GetNumTradingCardsEarned#1") {
-          const respBuf = Buffer.from(Schema.CQuest_GetNumTradingCardsEarned_Response.encode({
-            num_trading_cards: 137
-          }).finish());
+          const respBuf = Buffer.from([0x08, 0x89, 0x01]); // num_trading_cards=1:137
           queueMicrotask(() => cb(respBuf, { msg: EMsg.ServiceMethodResponse, proto: { eresult: 1 } }));
         }
       }
@@ -1951,7 +1949,7 @@ test('PIN-free auto-session, direct 1-click unlock/remove, SamRewritten statisti
   let ucmPacketCaptured = null;
   const prevSend = client._send;
   client._send = (header, body, cb) => {
-    if (header.msg === 5514) {
+    if (header.msg === EMsg.ClientUCMAddScreenshot) {
       ucmPacketCaptured = { header, body };
       return;
     }

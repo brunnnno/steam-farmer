@@ -21,6 +21,8 @@ if (SteamUser?.prototype && !SteamUser.prototype.__sfWebLogOnGuarded) {
   }
   SteamUser.prototype.__sfWebLogOnGuarded = true;
 }
+// Los Buffer protobuf armados a mano llegaban vacíos a Steam en los EMsg con esquema registrado.
+require('./lib/proto-wire').installSendShim(SteamUser);
 const MAX_STEAM_CONNECTIONS = 12;
 const { LoginSession, EAuthTokenPlatformType, EAuthSessionGuardType } = require('steam-session');
 const { atomicWrite, appId, hour, sleepNow, hashPassword, verifyPassword, Vault, validClientToken } = require('./lib/core');

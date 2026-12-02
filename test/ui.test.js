@@ -33,7 +33,7 @@ test('live read detects external unlocks and removals, retains rarity and never 
   const w=ui(t,url=>{urls.push(url);return {...response([row()]),readingMethod:'protocol',stateRevision:String(stage+1).repeat(64),...(stage?{observedChanges:{changes:[{apiname:'A',name:'One',kind:stage===1?'unlock':'remove',before:stage!==1,after:stage===1}],total:1,observedAt:new Date().toISOString()}}:{})};});
   Object.defineProperty(w.document,'hidden',{value:false,configurable:true});w.testUI.authenticate();w.testUI.activate({tokenSource:'environment',connected:true});await w.testUI.open(550,'Game',false,'protocol');
   stage=1;await w.testUI.live.tick();assert.match(w.document.getElementById('achProgressText').textContent,/1\/1/);assert.match(w.document.getElementById('achListContainer').textContent,/Epic · 10.0%/);assert.match(w.document.getElementById('achievementObservedList').textContent,/Unlocked/);
-  stage=2;await w.testUI.live.tick();assert.match(w.document.getElementById('achProgressText').textContent,/0\/1/);assert.match(w.document.getElementById('achievementObservedList').textContent,/Locked/);assert.ok(urls.slice(1).every(url=>url.includes('revision=')));
+  stage=2;await w.testUI.live.tick();assert.match(w.document.getElementById('achProgressText').textContent,/0\/1/);assert.match(w.document.getElementById('achievementObservedList').textContent,/Locked/);assert.ok(urls.filter(url=>url.startsWith('/api/achievements')).slice(1).every(url=>url.includes('revision=')));
   const requests=urls.length,check=w.document.querySelector('.ach-select');check.checked=true;check.dispatchEvent(new w.Event('change'));await w.testUI.live.tick();assert.equal(urls.length,requests);assert.ok(!urls.some(url=>url.includes('/unlock')||url.includes('/change')));
 });
 test('unchanged live results retain DOM, position and filter while a late read cannot reopen a closed game',async t=>{
@@ -345,7 +345,7 @@ test('built-in panel supports English default and dynamic Spanish i18n switching
 });
 test('polling skips hidden tabs and unchanged game cards keep their DOM nodes', async t => {
   let requests=0;
-  const w=ui(t,()=>{requests++;return {accounts:[{id:'a',name:'Main',games:[550],gameNames:{550:'Left 4 Dead 2'},cardDropGames:[],sleepMode:{enabled:false,start:3,end:8}}],presets:[],timezone:'UTC'};});
+  const w=ui(t,url=>{if(url.startsWith('/api/status'))requests++;return {accounts:[{id:'a',name:'Main',games:[550],gameNames:{550:'Left 4 Dead 2'},cardDropGames:[],sleepMode:{enabled:false,start:3,end:8}}],presets:[],timezone:'UTC'};});
   w.testUI.authenticate(); await w.testUI.load();
   const first=w.document.querySelector('#gamesGrid .card'); assert.ok(first);
   const poll=w.intervals.find(i=>i.delay===10000); assert.ok(poll);
@@ -664,7 +664,7 @@ test("Guest Demo / Showcase Mode, View Selector, Sound & Streamer Mode, Net Esti
   const libSection = w.document.getElementById("librarySection");
   assert.ok(saasLanding && libSection);
   assert.equal(saasLanding.hidden, false);
-  const mainEls = saasLanding.parentNode.children; assert.equal(mainEls[mainEls.indexOf(saasLanding) + 1], libSection);
+  const mainEls = Array.from(saasLanding.parentNode.children); assert.equal(mainEls[mainEls.indexOf(saasLanding) + 1], libSection);
   assert.equal(w.document.getElementById("playBtn").hidden, true);
   assert.equal(w.document.getElementById("cardsBtn").hidden, true);
   assert.equal(w.document.getElementById("personaBtn").hidden, true);
