@@ -2011,3 +2011,45 @@ test('the health report ranks issues and explains what to do',()=>{
   assert.equal(buildHealthReport({st:{connected:true,tokenAccountMatches:false}}).checks.find(c=>c.id==='token').level,'error');
 });
 })();
+
+// === [web-push.test.js] ===
+(() => {
+const test=require('node:test'),assert=require('node:assert/strict'),crypto=require('node:crypto');
+const {generateVapidKeys,vapidAuthorization,validateSubscription,encryptPayload,sendWebPush}=require('../lib/web-push');
+function browserSubscription(){const ua=crypto.createECDH('prime256v1');ua.generateKeys();const auth=crypto.randomBytes(16);return {ua,auth,sub:{endpoint:'https://fcm.googleapis.com/fcm/send/abc123',keys:{p256dh:ua.getPublicKey().toString('base64url'),auth:auth.toString('base64url')}}};}
+function browserDecrypt(body,ua,auth){// lado del navegador según RFC 8291, implementado aparte
+  const salt=body.subarray(0,16),idlen=body[20],asPub=body.subarray(21,21+idlen),ct=body.subarray(21+idlen);
+  const ikm=Buffer.from(crypto.hkdfSync('sha256',ua.computeSecret(asPub),auth,Buffer.concat([Buffer.from('WebPush: info\0'),ua.getPublicKey(),asPub]),32));
+  const d=crypto.createDecipheriv('aes-128-gcm',Buffer.from(crypto.hkdfSync('sha256',ikm,salt,Buffer.from('Content-Encoding: aes128gcm\0'),16)),Buffer.from(crypto.hkdfSync('sha256',ikm,salt,Buffer.from('Content-Encoding: nonce\0'),12)));
+  d.setAuthTag(ct.subarray(ct.length-16));const plain=Buffer.concat([d.update(ct.subarray(0,ct.length-16)),d.final()]);
+  assert.equal(plain[plain.length-1],2,'last-record delimiter');return plain.subarray(0,plain.length-1).toString();
+}
+function verifyVapid(header,endpoint){
+  const m=header.match(/^vapid t=([^,]+), k=(.+)$/);assert.ok(m);const [h,c,sig]=m[1].split('.');const raw=Buffer.from(m[2],'base64url');
+  const key=crypto.createPublicKey({key:{kty:'EC',crv:'P-256',x:raw.subarray(1,33).toString('base64url'),y:raw.subarray(33).toString('base64url')},format:'jwk'});
+  assert.ok(crypto.verify('sha256',Buffer.from(`${h}.${c}`),{key,dsaEncoding:'ieee-p1363'},Buffer.from(sig,'base64url')),'ES256 signature');
+  const claims=JSON.parse(Buffer.from(c,'base64url'));assert.equal(claims.aud,new URL(endpoint).origin);assert.ok(claims.exp-Date.now()/1000<=12*3600+5);return claims;
+}
+test('push payloads decrypt in the browser and VAPID tokens verify with the public key',()=>{
+  const {ua,auth,sub}=browserSubscription();
+  assert.equal(browserDecrypt(encryptPayload(Buffer.from('{"title":"🏆 Hola"}'),sub.keys),ua,auth),'{"title":"🏆 Hola"}');
+  const v=generateVapidKeys();assert.equal(Buffer.from(v.publicKey,'base64url').length,65);
+  assert.match(verifyVapid(vapidAuthorization(sub.endpoint,v,{subject:'https://panel.example'}),sub.endpoint).sub,/^https:\/\/panel/);
+});
+test('only real push services are accepted as endpoints (no SSRF) and keys are validated',()=>{
+  const {sub}=browserSubscription();
+  for(const endpoint of ['https://fcm.googleapis.com/fcm/send/x','https://updates.push.services.mozilla.com/wpush/v2/x','https://web.push.apple.com/abc','https://wns2-par02p.notify.windows.com/w/?token=x'])assert.equal(validateSubscription({...sub,endpoint}).endpoint,endpoint);
+  for(const endpoint of ['http://fcm.googleapis.com/x','https://evil.example/push','https://127.0.0.1/push','https://fcm.googleapis.com.evil.example/x','file:///etc/passwd'])assert.throws(()=>validateSubscription({...sub,endpoint}),/no está permitido|inválida/);
+  assert.throws(()=>validateSubscription({...sub,keys:{p256dh:'abc',auth:sub.keys.auth}}),/Claves/);
+});
+test('sendWebPush posts an encrypted body with VAPID headers and flags expired subscriptions',async()=>{
+  const {ua,auth,sub}=browserSubscription(),vapid=generateVapidKeys(),calls=[];
+  const fetchImpl=async(url,opts)=>{calls.push({url,opts});return {status:calls.length===1?201:410};};
+  const ok=await sendWebPush(sub,{title:'T',body:'B'},{vapid,fetchImpl});
+  assert.deepEqual([ok.ok,ok.gone],[true,false]);
+  const {opts}=calls[0];assert.equal(opts.headers['Content-Encoding'],'aes128gcm');assert.equal(opts.headers.TTL,'21600');
+  verifyVapid(opts.headers.Authorization,sub.endpoint);
+  assert.deepEqual(JSON.parse(browserDecrypt(opts.body,ua,auth)),{title:'T',body:'B'});
+  const gone=await sendWebPush(sub,{title:'T'},{vapid,fetchImpl});assert.deepEqual([gone.ok,gone.gone],[false,true]);
+});
+})();

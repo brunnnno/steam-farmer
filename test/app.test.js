@@ -2347,3 +2347,35 @@ test('account health endpoint reports the selected account and requires a panel 
   assert.equal(b.data.checks.find(c => c.id === 'steam').level, 'error', 'each account reports its own state');
   assert.equal((await f.request('/api/health?accountId=missing')).response.status, 404);
 });
+
+test('push notifications: per-account subscriptions, no key leaks in status, test sends and expired cleanup', async t => {
+  const crypto = require('node:crypto');
+  const pushed = [];let nextStatus = 201;
+  const f = await fixture(t, { accounts: [{ id: 'a', name: 'A', games: [], gameNames: { 550: 'Left 4 Dead 2' } }, { id: 'b', name: 'B', games: [] }] }, { pushFetch: async (url, opts) => { pushed.push({ url, opts }); return { status: nextStatus }; } });
+  assert.equal((await f.request('/api/push/config')).response.status, 401);
+  await f.login();
+  const config = await f.request('/api/push/config');
+  assert.equal(Buffer.from(config.data.publicKey, 'base64url').length, 65);
+  const ua = crypto.createECDH('prime256v1'); ua.generateKeys();
+  const subscription = { endpoint: 'https://fcm.googleapis.com/fcm/send/device-1', keys: { p256dh: ua.getPublicKey().toString('base64url'), auth: crypto.randomBytes(16).toString('base64url') } };
+  assert.equal((await f.request('/api/push/subscribe', { accountId: 'a', subscription: { ...subscription, endpoint: 'https://evil.example/x' } })).response.status, 400);
+  const sub = await f.request('/api/push/subscribe', { accountId: 'a', subscription, label: 'iPhone' });
+  assert.equal(sub.response.status, 200); assert.equal(sub.data.devices, 1);
+  const status = await f.request('/api/status');
+  const raw = JSON.stringify(status.data);
+  assert.ok(!raw.includes('device-1') && !raw.includes(subscription.keys.auth), 'status never exposes endpoints or keys');
+  assert.equal(status.data.accounts.find(a => a.id === 'a').pushDevices, 1);
+  assert.equal((await f.request('/api/push/test', { accountId: 'b' })).response.status, 409, 'another account has no devices');
+  const sent = await f.request('/api/push/test', { accountId: 'a' });
+  assert.equal(sent.data.sent, 1); assert.equal(pushed[0].url, subscription.endpoint);
+  assert.equal(pushed[0].opts.headers['Content-Encoding'], 'aes128gcm');
+  // Un fallo definitivo del programador avisa al dispositivo; si el servicio responde 410, la suscripción se borra.
+  nextStatus = 410;
+  f.app.timedManager.onItemFailed('a', 550, { name: 'Logro X' }, new Error('Steam rejected'));
+  for (let i = 0; i < 50 && pushed.length < 2; i++) await new Promise(r => setTimeout(r, 10));
+  assert.equal(pushed.length, 2);
+  await new Promise(r => setTimeout(r, 20));
+  assert.equal(f.app.cfg.accounts.find(a => a.id === 'a').pushSubscriptions.length, 0, 'expired subscription removed');
+  const health = await f.request('/api/health?accountId=a');
+  assert.equal(health.data.checks.find(c => c.id === 'push').level, 'info');
+});

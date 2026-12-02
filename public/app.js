@@ -5662,3 +5662,85 @@ function renderAccountHealth(report) {
 }
 if ($('healthRefreshBtn')) $('healthRefreshBtn').addEventListener('click', () => refreshAccountHealth(true));
 if ($('healthPanel')) $('healthPanel').addEventListener('toggle', () => { if ($('healthPanel').open) refreshAccountHealth(true); });
+
+// ===== Notificaciones push =====
+function pushSupport() {
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent || '');
+  const standalone = window.matchMedia?.('(display-mode: standalone)')?.matches || navigator.standalone === true;
+  const supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  return { supported, ios, standalone };
+}
+function deviceLabel() {
+  const ua = navigator.userAgent || '';
+  if (/iphone/i.test(ua)) return 'iPhone';
+  if (/ipad/i.test(ua)) return 'iPad';
+  if (/android/i.test(ua)) return 'Android';
+  if (/windows/i.test(ua)) return 'Windows';
+  if (/mac os/i.test(ua)) return 'Mac';
+  return 'Navegador';
+}
+function vapidKeyBytes(base64url) {
+  const raw = atob(base64url.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - base64url.length % 4) % 4));
+  return Uint8Array.from(raw, c => c.charCodeAt(0));
+}
+async function currentPushSubscription() {
+  if (!pushSupport().supported) return null;
+  const reg = await navigator.serviceWorker.getRegistration('/');
+  return reg ? reg.pushManager.getSubscription() : null;
+}
+async function renderPushControls() {
+  const box = $('pushControls');
+  if (!box) return;
+  const { supported, ios, standalone } = pushSupport();
+  const title = element('strong', '🔔 Notificaciones en este dispositivo');
+  if (!supported) {
+    box.replaceChildren(title, element('p', ios && !standalone
+      ? 'En iPhone: tocá Compartir → “Agregar a inicio”, abrí SteamFarmer desde ese ícono y activá las notificaciones ahí.'
+      : 'Este navegador no soporta notificaciones push.', 'pioneer-card-desc'));
+    return;
+  }
+  let sub = null;
+  try { sub = await currentPushSubscription(); } catch {}
+  const denied = Notification.permission === 'denied';
+  const row = element('div', undefined, 'sam-row-actions');
+  if (denied) {
+    box.replaceChildren(title, element('p', 'Las notificaciones están bloqueadas para este sitio. Habilitalas en la configuración del navegador.', 'restore-warning'));
+    return;
+  }
+  if (sub) {
+    row.append(
+      button('Enviar prueba', async () => {
+        try { const r = await api('/api/push/test', { accountId: activeAccountId }); notice(r.message); } catch (e) { notice(e.message); }
+      }, 'btn-action-sm sam-quick-btn'),
+      button('🔕 Desactivar', async () => {
+        try {
+          await api('/api/push/unsubscribe', { accountId: activeAccountId, endpoint: sub.endpoint });
+          await sub.unsubscribe();
+          notice('🔕 Notificaciones desactivadas en este dispositivo.');
+        } catch (e) { notice(e.message); }
+        renderPushControls(); refreshAccountHealth(true);
+      }, 'btn-clear sam-quick-btn')
+    );
+    box.replaceChildren(title, element('p', 'Activas: te avisamos logros programados (agrupados por minuto), programas terminados, fallos y cuando Steam pide iniciar sesión.', 'pioneer-card-desc'), row);
+    return;
+  }
+  row.append(button('🔔 Activar notificaciones', enablePushNotifications, 'btn-main sam-quick-btn'));
+  box.replaceChildren(title, element('p', 'Enterate de logros, programas terminados, fallos y desconexiones sin tener el panel abierto.', 'pioneer-card-desc'), row);
+}
+async function enablePushNotifications() {
+  if (!activeAccountId) return notice(t('liveActionNotice'));
+  try {
+    const reg = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
+    const permission = await Notification.requestPermission();
+    if (permission !== 'granted') { notice('No se otorgó permiso para notificaciones.'); return renderPushControls(); }
+    const { publicKey } = await api('/api/push/config');
+    await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: vapidKeyBytes(publicKey) });
+    const r = await api('/api/push/subscribe', { accountId: activeAccountId, subscription: sub.toJSON(), label: deviceLabel() });
+    notice(r.message);
+  } catch (e) {
+    notice(`No se pudieron activar las notificaciones: ${e.message}`);
+  }
+  renderPushControls(); refreshAccountHealth(true);
+}
+if ($('healthPanel')) $('healthPanel').addEventListener('toggle', () => { if ($('healthPanel').open) renderPushControls(); });

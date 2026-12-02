@@ -70,6 +70,7 @@ const {ownedFloatLibrary,scanFloatBatch}=require('./lib/float-discovery');
 const { auditSnapshot, auditListedGames, auditBatch } = require('./lib/achievement-audit');
 const { RestorePointStore, diffRestorePoint, restoreFromPoint } = require('./lib/restore-points');
 const { buildHealthReport } = require('./lib/account-health');
+const { generateVapidKeys, validateSubscription, sendWebPush } = require('./lib/web-push');
 const { ResultCache } = require('./lib/cache');
 const {ResourceBudget}=require('./lib/resources');
 const {createPercentageReader}=require('./lib/rarity-history');
@@ -170,6 +171,57 @@ function createApp(options = {}) {
     if(unlocks&&!removes)return `Antes de desbloquear ${unlocks} logro${unlocks===1?'':'s'}`;
     return list.length?`Antes de cambiar ${list.length} logros`:'Antes de un cambio';
   }
+  // ===== Notificaciones push (Web Push, sin dependencias) =====
+  const pushFetch = options.pushFetch || ((...args) => fetch(...args));
+  const pushThrottle = new Map(), pushUnlockBatches = new Map();
+  function vapidKeys() {
+    if (process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY) return { publicKey: process.env.VAPID_PUBLIC_KEY, privateKey: process.env.VAPID_PRIVATE_KEY };
+    if (!cfg.webPush?.vapid?.publicKey) { cfg.webPush = { ...(cfg.webPush || {}), vapid: generateVapidKeys() }; try { save(); } catch {} }
+    return cfg.webPush.vapid;
+  }
+  function pushSubject() {
+    const origin = process.env.PUBLIC_ORIGIN || process.env.RENDER_EXTERNAL_URL || '';
+    return /^https:\/\//.test(origin) ? origin : 'mailto:push@steamfarmer.invalid';
+  }
+  function pushHealthFor(acc) { return { available: true, subscriptions: (acc?.pushSubscriptions || []).length }; }
+  async function pushNotify(accountId, message, { tag = null, throttleMs = 0, urgency = 'normal' } = {}) {
+    const acc = cfg.accounts.find(a => a.id === accountId);
+    const subs = Array.isArray(acc?.pushSubscriptions) ? acc.pushSubscriptions : [];
+    if (!subs.length || closing) return { sent: 0, failed: 0 };
+    const key = `${accountId}:${tag || message.title}`;
+    if (throttleMs > 0 && Date.now() - (pushThrottle.get(key) || 0) < throttleMs) return { sent: 0, failed: 0, throttled: true };
+    pushThrottle.set(key, Date.now());
+    if (pushThrottle.size > 512) pushThrottle.delete(pushThrottle.keys().next().value);
+    let sent = 0, failed = 0;
+    const gone = new Set();
+    const vapid = vapidKeys(), subject = pushSubject();
+    await Promise.all(subs.map(async sub => {
+      try {
+        const r = await sendWebPush(sub, { ...message, ...(tag ? { tag } : {}) }, { vapid, subject, urgency, fetchImpl: pushFetch });
+        if (r.ok) sent++; else { failed++; if (r.gone) gone.add(sub.endpoint); }
+      } catch { failed++; }
+    }));
+    if (gone.size) { acc.pushSubscriptions = subs.filter(sub => !gone.has(sub.endpoint)); try { save(); } catch {} }
+    return { sent, failed, removed: gone.size };
+  }
+  // Los logros programados se agrupan en un solo aviso por minuto para no saturar el celular.
+  function queueUnlockPush(accountId, gameTitle, achievementName, action) {
+    let batch = pushUnlockBatches.get(accountId);
+    if (!batch) {
+      batch = { items: [] };
+      batch.timer = setTimeout(() => {
+        pushUnlockBatches.delete(accountId);
+        const n = batch.items.length, games = [...new Set(batch.items.map(i => i.game))];
+        const locks = batch.items.filter(i => i.action === 'remove').length;
+        const title = n === 1 ? `${batch.items[0].action === 'remove' ? '🔒' : '🏆'} ${batch.items[0].name}` : `🏆 ${n} cambios de logros programados`;
+        const body = n === 1 ? batch.items[0].game : `${games.slice(0, 3).join(', ')}${games.length > 3 ? '…' : ''}${locks ? ` · ${locks} bloqueado${locks === 1 ? '' : 's'}` : ''}`;
+        pushNotify(accountId, { title, body, url: '/' }, { tag: 'scheduled-unlocks' }).catch(() => {});
+      }, options.pushBatchMs ?? 60000);
+      batch.timer.unref?.();
+      pushUnlockBatches.set(accountId, batch);
+    }
+    if (batch.items.length < 50) batch.items.push({ game: gameTitle, name: achievementName, action });
+  }
   const rawChangesWrite=options.changesWriter||applyChanges;
   const changesWrite=(client,id,selection,opts={})=>rawChangesWrite(client,id,selection,opts.skipRestorePoint?opts:{...opts,onSnapshot:opts.onSnapshot||(snapshot=>autoRestorePoint(client,id,snapshot,opts.restoreReason||changeReason(selection,opts)))});
   const rawStatsWrite = options.statsWriter || ((client, id, changes, opts) => writeGameStats(client, id, changes, { read: progressSnapshotRead, send: store, ...opts }));
@@ -265,10 +317,15 @@ function createApp(options = {}) {
       const acc = cfg.accounts.find(a => a.id === accountId);
       if (acc) farming(acc, true);
     },
+    onItemFailed: (accountId, failedAppId, item, error) => {
+      const acc = cfg.accounts.find(a => a.id === accountId);
+      pushNotify(accountId, { title: '⚠️ Falló un logro programado', body: `${item?.name || item?.apiname || 'Logro'} · ${acc?.gameNames?.[failedAppId] || `AppID ${failedAppId}`}. Podés reintentarlo desde el panel.`, url: '/' }, { tag: `job-failed-${failedAppId}`, throttleMs: 10 * 60000, urgency: 'high' }).catch(() => {});
+    },
     onJobCompleted: (accountId, finishedAppId) => {
       const acc = cfg.accounts.find(a => a.id === accountId);
       if (!acc) return;
       console.log(`[TimedManager] Scheduled platinum completed for account=${accountId} app=${finishedAppId}`);
+      pushNotify(accountId, { title: '✅ Programa de logros terminado', body: acc.gameNames?.[finishedAppId] || `AppID ${finishedAppId}`, url: '/' }, { tag: `job-done-${finishedAppId}` }).catch(() => {});
       setTimeout(() => {
         if (closing) return;
         farming(acc, true);
@@ -352,6 +409,7 @@ function createApp(options = {}) {
           gameTitle,
           action: item.action
         });
+        queueUnlockPush(accountId, gameTitle, achRow?.name || item.apiname, item.action);
         notify(
           `${item.action === 'remove' ? '🔒 Achievement Locked' : '🏆 Achievement Unlocked'} · ${gameTitle}`,
           `**${achRow?.name || item.apiname}**${achRow?.description ? `\n${achRow.description}` : ''}`,
@@ -386,7 +444,7 @@ function createApp(options = {}) {
   const startupDiagnostics=options.startupDiagnostics??(process.env.STEAM_STARTUP_DIAGNOSTICS==='1');
   const namePending=new Map();
   const percentageCache=new ResultCache({maxBytes:256*1024,maxEntries:16,ttl:3600000}),percentagePending=new Map();
-const staticFiles = new Map(Object.entries({ '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/achievement-live.js': ['achievement-live.js','text/javascript'], '/draft-settings.js': ['draft-settings.js','text/javascript'], '/achievement-availability.js': ['achievement-availability.js', 'text/javascript'], '/achievement-rarity.js': ['achievement-rarity.js', 'text/javascript'], '/manifest.json': ['manifest.json', 'application/json'], '/style.css': ['style.css', 'text/css'], '/logo.svg': ['logo.svg', 'image/svg+xml'], '/favicon.ico': ['logo.svg', 'image/svg+xml'] }).map(([route, [file, type]]) => {
+const staticFiles = new Map(Object.entries({ '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/achievement-live.js': ['achievement-live.js','text/javascript'], '/draft-settings.js': ['draft-settings.js','text/javascript'], '/achievement-availability.js': ['achievement-availability.js', 'text/javascript'], '/achievement-rarity.js': ['achievement-rarity.js', 'text/javascript'], '/manifest.json': ['manifest.json', 'application/json'], '/sw.js': ['sw.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'], '/logo.svg': ['logo.svg', 'image/svg+xml'], '/favicon.ico': ['logo.svg', 'image/svg+xml'] }).map(([route, [file, type]]) => {
     const body = fs.readFileSync(path.join(__dirname, 'public', file));
     return [route, { body, type, etag: '"' + crypto.createHash('sha256').update(body).digest('hex') + '"' }];
   }));
@@ -796,6 +854,7 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
       st.error = needsLogin ? 'Steam rejected the session. Please sign in again.' : 'Steam disconnected; reconnecting…';
       timedManager.pauseAccount(acc.id, 'offline');
       if (needsLogin) {
+        pushNotify(acc.id, { title: '🔑 Steam pide iniciar sesión de nuevo', body: `${acc.name || 'Tu cuenta'} quedó desconectada. Entrá al panel para volver a vincularla.`, url: '/' }, { tag: 'needs-login', throttleMs: 6 * 3600000, urgency: 'high' }).catch(() => {});
         if (st.reconnectTimer) { clearTimeout(st.reconnectTimer); st.reconnectTimer = null; }
         if (isEnvironmentAccount(acc)) st.error = 'Update STEAM_REFRESH_TOKEN in Render: Steam rejected the session.';
         emitStatusChange();
@@ -908,7 +967,7 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
           : st.isFarming
             ? 'manual'
             : 'idle';
-    return { ...acc, personaState: acc.personaState === 7 ? 7 : 1, ignoreSessionCollision: Boolean(acc.ignoreSessionCollision), stealthFarming: Boolean(acc.stealthFarming), privateApps: Boolean(acc.stealthFarming || acc.privateApps), steamDeckSpoofed: Boolean(st.steamDeckSpoofed), steamPoints: st.steamPoints ?? null, totalCardsEarned: st.totalCardsEarned ?? null, tokenSource: isEnvironmentAccount(acc) ? 'environment' : 'local', encryptedSession: isAuthorizedAccount(acc), webSessionReady: Boolean(st.webCookies), tokenAccountMatches: st.tokenAccountMatches, profileName: st.profileName, linkedSteamId: st.steamId64 || acc.mySteamID || '', connected: st.connected, error: st.error, cardError: st.cardError || '', isFarming: st.isFarming, isPaused: st.isPaused, isCollisionPaused: st.isCollisionPaused, isSleepPaused: st.isSleepPaused, sessionStartTime: st.sessionStartTime, runningGames: st.playedGames.filter(x => typeof x === 'number'), cardDropGames: st.cardDropGames, cardsReady: st.cardsReady, scanning: Boolean(st.scanning), badgePagesScanned: st.badgePagesScanned || 0, cardScanAt:st.cardScanAt||null, autoDiscoveryQueue: Boolean(acc.autoDiscoveryQueue), lastDiscoveryQueueAt: st.lastDiscoveryQueueAt || acc.lastDiscoveryQueueAt || null, farmingPhase, inAfkWindow: Boolean(st.inAfkWindow || timedManager.getAccountAfkState(acc.id).inAfkWindow), afkWindowLabel: st.afkWindowLabel || timedManager.getAccountAfkState(acc.id).window?.labelEs || null, interleavingCardsDuringRest: Boolean(acc.cardFarming && timedManager.restingApps(acc.id).size > 0 && timedManager.activeNonStealthApps(acc.id).length === 0), activeTimedJobs: timedManager.listForAccount(acc.id), timedJobsNeedingRetry: timedManager.jobsNeedingRetry(acc.id), recentTimedEvents: timedManager.recentEventsForAccount(acc.id), platinumBacklog: acc.platinumBacklog || [], autoChainBacklog: acc.autoChainBacklog !== false, craftableBadges: st.craftableBadges || [], hasIdentitySecret: Boolean(vault.get(acc.id + ':identity_secret')), gameCount: acc.games.length };
+    return { ...acc, pushSubscriptions: undefined, pushDevices: (acc.pushSubscriptions || []).length, personaState: acc.personaState === 7 ? 7 : 1, ignoreSessionCollision: Boolean(acc.ignoreSessionCollision), stealthFarming: Boolean(acc.stealthFarming), privateApps: Boolean(acc.stealthFarming || acc.privateApps), steamDeckSpoofed: Boolean(st.steamDeckSpoofed), steamPoints: st.steamPoints ?? null, totalCardsEarned: st.totalCardsEarned ?? null, tokenSource: isEnvironmentAccount(acc) ? 'environment' : 'local', encryptedSession: isAuthorizedAccount(acc), webSessionReady: Boolean(st.webCookies), tokenAccountMatches: st.tokenAccountMatches, profileName: st.profileName, linkedSteamId: st.steamId64 || acc.mySteamID || '', connected: st.connected, error: st.error, cardError: st.cardError || '', isFarming: st.isFarming, isPaused: st.isPaused, isCollisionPaused: st.isCollisionPaused, isSleepPaused: st.isSleepPaused, sessionStartTime: st.sessionStartTime, runningGames: st.playedGames.filter(x => typeof x === 'number'), cardDropGames: st.cardDropGames, cardsReady: st.cardsReady, scanning: Boolean(st.scanning), badgePagesScanned: st.badgePagesScanned || 0, cardScanAt:st.cardScanAt||null, autoDiscoveryQueue: Boolean(acc.autoDiscoveryQueue), lastDiscoveryQueueAt: st.lastDiscoveryQueueAt || acc.lastDiscoveryQueueAt || null, farmingPhase, inAfkWindow: Boolean(st.inAfkWindow || timedManager.getAccountAfkState(acc.id).inAfkWindow), afkWindowLabel: st.afkWindowLabel || timedManager.getAccountAfkState(acc.id).window?.labelEs || null, interleavingCardsDuringRest: Boolean(acc.cardFarming && timedManager.restingApps(acc.id).size > 0 && timedManager.activeNonStealthApps(acc.id).length === 0), activeTimedJobs: timedManager.listForAccount(acc.id), timedJobsNeedingRetry: timedManager.jobsNeedingRetry(acc.id), recentTimedEvents: timedManager.recentEventsForAccount(acc.id), platinumBacklog: acc.platinumBacklog || [], autoChainBacklog: acc.autoChainBacklog !== false, craftableBadges: st.craftableBadges || [], hasIdentitySecret: Boolean(vault.get(acc.id + ':identity_secret')), gameCount: acc.games.length };
   }
   function rate(key, limit, window = 60000) {
     const now = Date.now(); let r = rates.get(key); if (!r || now >= r.until) { r = { count: 0, until: now + window }; rates.set(key, r); }
@@ -1113,7 +1172,7 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
       }
       // Public GET pages may be reached from bookmarks, search engines or external links.
       // All API requests and mutations continue to enforce origin/Fetch Metadata checks.
-      checkOrigin(req, req.method === 'GET' && ['/', '/app.js', '/achievement-live.js', '/draft-settings.js', '/achievement-availability.js', '/achievement-rarity.js', '/manifest.json', '/style.css', '/logo.svg', '/favicon.ico'].includes(url.pathname));
+      checkOrigin(req, req.method === 'GET' && ['/', '/app.js', '/achievement-live.js', '/draft-settings.js', '/achievement-availability.js', '/achievement-rarity.js', '/manifest.json', '/sw.js', '/style.css', '/logo.svg', '/favicon.ico'].includes(url.pathname));
       if (!['GET', 'POST'].includes(req.method)) throw fail('Method not allowed.', 405);
       if (!url.pathname.startsWith('/api/')) {
         if (req.method !== 'GET') throw fail('Route not found.', 404);
@@ -2895,6 +2954,32 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
           return json(res,200,result);
         }finally{experimentBusy.delete(acc.id);st.webSessionVersion++;achievementCache.clear();farming(acc,true);}
       }
+      // --- Notificaciones push ---
+      if(url.pathname==='/api/push/config'&&req.method==='GET'){
+        return json(res,200,{available:true,publicKey:vapidKeys().publicKey});
+      }
+      if(['/api/push/subscribe','/api/push/unsubscribe','/api/push/test'].includes(url.pathname)&&req.method==='POST'){
+        const acc=getAccount(req,url,data);
+        rate(`push:${acc.id}`,20,60000);
+        acc.pushSubscriptions=Array.isArray(acc.pushSubscriptions)?acc.pushSubscriptions:[];
+        if(url.pathname==='/api/push/subscribe'){
+          const sub=validateSubscription(data.subscription);
+          const label=text(String(data.label||'Dispositivo'),48)||'Dispositivo';
+          acc.pushSubscriptions=[{...sub,label,createdAt:new Date().toISOString()},...acc.pushSubscriptions.filter(s=>s.endpoint!==sub.endpoint)].slice(0,5);
+          save();
+          return json(res,200,{subscribed:true,devices:acc.pushSubscriptions.length,message:'🔔 Notificaciones activadas en este dispositivo.'});
+        }
+        if(url.pathname==='/api/push/unsubscribe'){
+          const endpoint=String(data.endpoint||'');
+          const before=acc.pushSubscriptions.length;
+          acc.pushSubscriptions=acc.pushSubscriptions.filter(s=>s.endpoint!==endpoint);
+          if(acc.pushSubscriptions.length!==before)save();
+          return json(res,200,{subscribed:false,devices:acc.pushSubscriptions.length,message:'🔕 Notificaciones desactivadas en este dispositivo.'});
+        }
+        if(!acc.pushSubscriptions.length)throw fail('No hay dispositivos con notificaciones activas para esta cuenta.',409);
+        const r=await pushNotify(acc.id,{title:'🔔 Prueba de SteamFarmer',body:'Si ves esto, las notificaciones funcionan.',url:'/'},{tag:'test'});
+        return json(res,200,{...r,devices:acc.pushSubscriptions.length,message:r.sent?`Prueba enviada a ${r.sent} dispositivo${r.sent===1?'':'s'}.`:'El servicio de notificaciones rechazó el envío. Desactivá y volvé a activar en ese dispositivo.'});
+      }
       // --- Centro de salud de la cuenta ---
       if(url.pathname==='/api/health'&&req.method==='GET'){
         const acc=getAccount(req,url),st=stateFor(acc.id);
@@ -2908,7 +2993,7 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
           memory:{heapUsed:m.heapUsed,rss:m.rss,heapLimit:require('node:v8').getHeapStatistics().heap_size_limit},
           timedJobs:timedManager.listForAccount(acc.id),
           retryJobs:timedManager.jobsNeedingRetry(acc.id),
-          push:typeof pushHealthFor==='function'?pushHealthFor(acc):null
+          push:pushHealthFor(acc)
         });
         return json(res,200,{accountId:acc.id,...report});
       }
