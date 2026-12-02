@@ -1338,3 +1338,32 @@ test("Guest Demo / Showcase Mode, View Selector, Sound & Streamer Mode, Net Esti
   assert.ok(v60Calls.some(c => c.url === "/api/overwatch2003/inject-screenshot" && c.body?.datePreset === "account_oct7_2003"));
   assert.ok(v60Calls.some(c => c.url === "/api/artwork/patch" && c.body?.mode === "workshop_hex21"));
 });
+
+test('DOM translator keeps each screen in one language, including dynamic content, attributes and templates', async t => {
+  const dom = new JSDOM('<body><h3>Achievement write history</h3><button title="Wide grid view">Cancelar</button><input placeholder="Search achievement..."><p data-i18n="x">Cancel</p><code>Cancel</code><p id="dyn"></p><p id="mem">Heap 63 de 8240 MiB · RSS 184 MiB.</p></body>', { runScripts: 'outside-only' });
+  t.after(() => dom.window.close());
+  const w = dom.window;
+  w.eval(fs.readFileSync(path.join(__dirname, '../public/i18n-phrases.js'), 'utf8'));
+  w.eval(fs.readFileSync(path.join(__dirname, '../public/i18n-dom.js'), 'utf8'));
+  w.SFI18n.apply('es');
+  const d = w.document;
+  assert.equal(d.querySelector('h3').textContent, 'Historial de cambios de logros');
+  assert.equal(d.querySelector('button').textContent, 'Cancelar');
+  assert.equal(d.querySelector('button').getAttribute('title'), 'Vista en cuadrícula');
+  assert.equal(d.querySelector('input').getAttribute('placeholder'), 'Buscar logro...');
+  assert.equal(d.querySelector('[data-i18n]').textContent, 'Cancel', 'nodes owned by the existing i18n system are untouched');
+  assert.equal(d.querySelector('code').textContent, 'Cancel', 'code is never translated');
+  // Contenido que app.js dibuja después: lo toma el MutationObserver.
+  const btn = d.createElement('button'); btn.textContent = 'Review removal'; d.getElementById('dyn').append(btn);
+  await new Promise(r => setTimeout(r, 0));
+  assert.equal(btn.textContent, 'Revisar remoción');
+  w.SFI18n.apply('en');
+  assert.equal(d.querySelector('h3').textContent, 'Achievement write history');
+  assert.equal(d.querySelector('button').textContent, 'Cancel', 'Spanish source text is translated to English');
+  assert.equal(btn.textContent, 'Review removal');
+  assert.equal(d.getElementById('mem').textContent, 'Heap 63 of 8240 MiB · RSS 184 MiB.', 'templates keep the numbers');
+  assert.equal(d.documentElement.lang, 'en');
+  // Diccionario consistente: sin frases duplicadas ni cruzadas.
+  const pairs = w.SF_PHRASES, en = new Set(), es = new Set();
+  for (const [a, b] of pairs) { assert.ok(!en.has(a), `duplicate English phrase: ${a}`); assert.ok(!es.has(b), `duplicate Spanish phrase: ${b}`); en.add(a); es.add(b); }
+});

@@ -1371,6 +1371,8 @@ function applyLanguage(lang) {
     renderDemoCatalog();
     renderCardFarming(null);
   }
+  // Resto de la interfaz (HTML fijo y lo que se dibuja después) en el mismo idioma.
+  if (window.SFI18n) window.SFI18n.apply(currentLang);
 }
 
 function applyOledTheme(enabled) {
