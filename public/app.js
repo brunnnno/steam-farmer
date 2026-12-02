@@ -125,7 +125,7 @@ const i18n = {
     faqEyebrow: "PREGUNTAS FRECUENTES (FAQ)",
     faqTitle: "Todo lo que necesitas saber sobre SteamFarmer",
     faqQ1: "¿Puedo ser baneado por usar SteamFarmer?",
-    faqA1: "No. SteamFarmer usa el protocolo oficial de red de Steam vía steam-user sin inyectar DLLs ni tocar la memoria del juego, siendo 100% seguro contra VAC.",
+    faqA1: "Farmear horas y cromos es de bajo riesgo: SteamFarmer usa el protocolo de red de Steam sin inyectar DLLs ni tocar la memoria del juego, así que no activa VAC. Editar logros o estadísticas va contra el Acuerdo de Suscriptor de Steam y Valve puede restringirlos o reiniciarlos; usá esas herramientas bajo tu propio riesgo.",
     faqQ2: "¿Puedo jugar en mi PC mientras SteamFarmer está activo?",
     faqA2: "Sí. El motor Anti-Colisión detecta tu sesión de escritorio al instante, pausa el farmeo para evitar conflictos y reanuda automáticamente cuando cierras el juego.",
     faqQ3: "¿Cómo funciona la regla de 2 horas de ASF para los cromos?",
@@ -336,7 +336,7 @@ const i18n = {
     faqEyebrow: "FREQUENTLY ASKED QUESTIONS",
     faqTitle: "Everything you need to know about SteamFarmer",
     faqQ1: "Can I get banned for using SteamFarmer?",
-    faqA1: "No. SteamFarmer communicates via the official Steam network protocol (steam-user) without injecting DLLs or modifying game memory, making it 100% VAC-safe.",
+    faqA1: "Idling hours and collecting card drops is low risk: SteamFarmer uses the Steam network protocol without injecting DLLs or touching game memory, so it does not trigger VAC. Editing achievements or statistics goes against the Steam Subscriber Agreement and Valve can restrict or reset them; use those tools at your own risk.",
     faqQ2: "Can I play on my PC while SteamFarmer is active?",
     faqA2: "Yes! The built-in Anti-Collision guard detects your desktop session immediately, pauses cloud farming so you never get disconnected, and automatically resumes when you close the game.",
     faqQ3: "How does ASF's 2-hour rule work for trading cards?",
@@ -2775,7 +2775,7 @@ function getSniperTargetFromInputs(){
   const appId=Number($('sniperAppIdInput')?.value||730)||730;
   const marketHashName=($('sniperHashNameInput')?.value||'CS2 Case Key').trim()||'CS2 Case Key';
   const maxPriceCents=Math.max(1,Number($('sniperMaxPriceCentsInput')?.value||25)||25);
-  const intervalMs=Math.max(500,Number($('sniperIntervalMsInput')?.value||2500)||2500);
+  const intervalMs=Math.max(15000,Number($('sniperIntervalMsInput')?.value||30000)||30000);
   return {appId,marketHashName,maxPriceCents,intervalMs};
 }
 async function startMarketSniper(){
@@ -3072,7 +3072,7 @@ async function runPioneerExploitMotor5() {
     badgeId = 0;
   }
 
-  if (!["animated_gif_screenshot", "create_impossible_guide_202352", "wishlist_impossible_valve_apps", "steam_chat_special_fx_injector", "profile_comment_wall_graffiti", "profile_comment_invisible_tower"].includes(exploitType) && !activeAccountId) {
+  if (!["animated_gif_screenshot", "create_impossible_guide_202352", "wishlist_impossible_valve_apps"].includes(exploitType) && !activeAccountId) {
     notice(t("liveActionNotice"));
     openAddAccModal();
     return;

@@ -1846,10 +1846,20 @@ test('PIN-free auto-session, direct 1-click unlock/remove, SamRewritten statisti
   });
   sniper.setTargets([{ appId: 730, marketHashName: "AK-47 | Slate", maxPriceCents: 10 }]);
   sniper.active = true;
+  // Sin tope diario explícito el radar solo escanea: nunca gasta de la billetera.
   await sniper._poll();
-  sniper.stopScanning();
+  assert.equal(sniper.getStatus().boughtCount, 0);
+  assert.ok(!sniperCalls.some(c => c.url.includes("/market/buylisting/")));
+  // Con tope: compra mientras haya presupuesto y frena al alcanzarlo.
+  sniper.setLimits({ dailyBudgetCents: 5 });
+  await sniper._poll();
   assert.equal(sniper.getStatus().boughtCount, 1);
+  assert.equal(sniper.getStatus().spentTodayCents, 3);
+  await sniper._poll();
+  assert.equal(sniper.getStatus().boughtCount, 1, "the daily budget stops a second purchase");
+  sniper.stopScanning();
   assert.ok(sniperCalls.some(c => c.url.includes("/market/buylisting/99887766") && c.method === "POST"));
+  assert.throws(() => new MarketSniperService("sessionid=x").startScanning(), /Elegí al menos un ítem/);
 
   // 29b. Unit test AlchemyTransmuter with mock fetch
   const alchemy = new AlchemyTransmuter("sessionid=abc12345", {

@@ -1980,3 +1980,16 @@ test('the PostgreSQL store scopes every query by Steam account and prunes per ga
   assert.equal(await rp.get(SID,'not-a-uuid'),null);
 });
 })();
+
+// === [removed-exploits.test.js] ===
+(() => {
+const test=require('node:test'),assert=require('node:assert/strict');
+const {executePioneerExploitServerSide}=require('../lib/rea-overwatch-2003');
+test('broken or social exploits are retired with a clear message and never touch Steam or other players',async()=>{
+  const sent=[];const client={steamID:{toString:()=> '76561198000000001'},_send:(...a)=>sent.push(a),chat:{sendFriendMessage:async(...a)=>sent.push(a)},chatMessage:(...a)=>sent.push(a)};
+  for(const exploitType of ['global_rank1_leaderboard_hunter','wipe_alias_history','start_autonomous_comment_guardian','profile_comment_wall_graffiti','profile_comment_invisible_tower','steam_chat_special_fx_injector']){
+    await assert.rejects(executePioneerExploitServerSide(client,{exploitType,customText:'76561198000000002',fetchImpl:async()=>{sent.push('fetch');return {ok:true,text:async()=>''};}}),/se quitó/,exploitType);
+  }
+  assert.deepEqual(sent,[]);
+});
+})();

@@ -2174,8 +2174,12 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
       if (url.pathname === '/api/sniper/start' && req.method === 'POST') {
         const acc = getAccount(req, url, data);
         const { st } = ensureAccountServices(acc);
+        // Compra con dinero real de la billetera: tope diario y confirmación explícita obligatorios.
+        const dailyBudgetCents=Math.trunc(Number(data.dailyBudgetCents)||0);
+        if(dailyBudgetCents>0&&data.confirmed!==true)throw fail('Confirmá que el radar puede comprar con tu billetera hasta el tope diario indicado.');
         st.marketSniper.setTargets(data.targets || []);
-        st.marketSniper.startScanning(Number(data.intervalMs) || 2000);
+        st.marketSniper.setLimits({dailyBudgetCents,maxPurchases:data.maxPurchases});
+        try{st.marketSniper.startScanning(Number(data.intervalMs) || 30000);}catch(err){throw fail(err.message,400);}
         const stInfo = st.marketSniper.getStatus();
         return json(res, 200, {
           success: true,
@@ -2416,7 +2420,7 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
       // --- MOTOR 5: PIONEER EXPLOITS LAB + ANCIENT & BETA BADGES UNLOCKER ---
       if (url.pathname === '/api/overwatch2003/pioneer-exploit' && req.method === 'POST') {
         try {
-          const isAnimatedOnly = ['animated_gif_screenshot', 'create_impossible_guide_202352', 'wishlist_impossible_valve_apps', 'steam_chat_special_fx_injector', 'profile_comment_wall_graffiti', 'profile_comment_invisible_tower', 'start_autonomous_comment_guardian', 'stop_live_2003_daemons'].includes(data.exploitType);
+          const isAnimatedOnly = ['animated_gif_screenshot', 'create_impossible_guide_202352', 'wishlist_impossible_valve_apps', 'stop_live_2003_daemons'].includes(data.exploitType);
           const acc = (isAnimatedOnly && (data.accountId === 'demo' || !cfg.accounts.length))
             ? null
             : getAccount(req, url, data);
