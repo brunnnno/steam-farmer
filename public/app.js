@@ -497,22 +497,28 @@ function formatLivePlayerText(count) {
 function requestLivePlayerCount(appid) {
   const id = Number(appid) || 0;
   if (id <= 0 || livePlayersInFlight.has(id)) return;
+  if (!csrf) return; // invitados: la ruta exige sesión y solo devolvería 401
   const cached = livePlayersCache.get(id);
-  if (cached && Date.now() - cached.at < 120000) return;
+  if (cached && Date.now() - cached.at < (cached.count === null ? 300000 : 120000)) return;
   livePlayersInFlight.add(id);
   const accParam = activeAccountId ? `?accountId=${encodeURIComponent(activeAccountId)}` : '';
   fetch(`/api/games/${id}/live-players${accParam}`)
     .then(r => (r && r.ok ? r.json() : null))
     .then(data => {
-      const cnt = Number(data?.playerCount ?? data?.player_count);
-      if (Number.isFinite(cnt) && cnt >= 0) {
+      const raw = data && data.live !== false ? (data.playerCount ?? data.player_count) : null;
+      const cnt = raw === null || raw === undefined ? NaN : Number(raw);
+      if (!Number.isFinite(cnt) || cnt < 0) {
+        // Fallos y respuestas sin dato real se recuerdan 5 min para no martillar la API (429).
+        livePlayersCache.set(id, { count: null, at: Date.now() });
+        for (const node of document.querySelectorAll(`.live-players-text[data-appid="${id}"]`)) node.textContent = currentLang === 'es' ? '— en vivo' : '— playing now';
+      } else {
         livePlayersCache.set(id, { count: cnt, at: Date.now() });
         for (const node of document.querySelectorAll(`.live-players-text[data-appid="${id}"]`)) {
           node.textContent = formatLivePlayerText(cnt);
         }
       }
     })
-    .catch(() => {})
+    .catch(() => { livePlayersCache.set(id, { count: null, at: Date.now() }); })
     .finally(() => {
       livePlayersInFlight.delete(id);
     });

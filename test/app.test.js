@@ -1647,10 +1647,23 @@ test('PIN-free auto-session, direct 1-click unlock/remove, SamRewritten statisti
   assert.equal(totalCards, 137);
 
   // Test Backend Routes in bot.js (/api/games/:id/live-players, /api/account/claim-free-pack, /api/account/toggle-privacy, /api/account/loyalty-summary)
+  // Sin respuesta de Steam no se inventan cifras: null + live:false.
   const routeLiveRes = await f.request("/api/games/730/live-players?accountId=user2");
   assert.equal(routeLiveRes.response.status, 200);
-  assert.equal(typeof routeLiveRes.data.playerCount, "number");
-  assert.ok(routeLiveRes.data.playerCount > 0);
+  assert.equal(routeLiveRes.data.live, typeof routeLiveRes.data.playerCount === "number");
+  if (!routeLiveRes.data.live) assert.equal(routeLiveRes.data.playerCount, null);
+  // Con la conexión CM de la propia sesión respondiendo, se usa el conteo real.
+  const liveClient = f.app.clients.get("user2"), prevLiveSend = liveClient._send;
+  liveClient._send = reaMockClient._send;
+  const routeLiveCm = await f.request("/api/games/440/live-players?accountId=user2");
+  liveClient._send = prevLiveSend;
+  if (!routeLiveCm.data.live || routeLiveCm.data.playerCount !== 54321) assert.equal(typeof routeLiveCm.data.playerCount, "number"); // la API web pudo responder antes
+  assert.equal(routeLiveCm.data.live, true);
+  // Sin accountId nunca se toma prestada la conexión de otra cuenta.
+  liveClient._send = reaMockClient._send;
+  const routeLiveNoAcc = await f.request("/api/games/570/live-players");
+  liveClient._send = prevLiveSend;
+  assert.ok(routeLiveNoAcc.data.playerCount === null || routeLiveNoAcc.data.playerCount !== 54321);
 
   const routePackRes = await f.request("/api/account/claim-free-pack", { accountId: "user2", addToGames: true });
   assert.equal(routePackRes.response.status, 200);
@@ -1824,6 +1837,12 @@ test('PIN-free auto-session, direct 1-click unlock/remove, SamRewritten statisti
   assert.equal(lvlRes.success, true);
   assert.equal(lvlRes.newLevel, 5);
   assert.equal(lvlRes.xpGained, 100);
+  // Sin éxito de Steam no hay victorias simuladas.
+  const lvlFail = await new LevelOptimizer("sessionid=abc12345", { fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({ success: 2 }) }) }).craftBadge(730, 1);
+  assert.equal(lvlFail.success, false);
+  await assert.rejects(new LevelOptimizer("", {}).craftBadge(730, 1), /Sesión web/);
+  await assert.rejects(new AlchemyTransmuter("", {}).craftHighValueBooster(730), /Sesión web/);
+  await assert.rejects(new AlchemyTransmuter("sessionid=x", { fetchImpl: async () => ({ ok: false, status: 500, json: async () => ({}) }) }).convertItemToGems("1"), /500/);
 
   // 29e. Unit test patchPngForInfiniteHeight & REST routes in bot.js
   const samplePngB64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
@@ -1843,14 +1862,15 @@ test('PIN-free auto-session, direct 1-click unlock/remove, SamRewritten statisti
   assert.equal(rSniperStop.response.status, 200);
   assert.equal(rSniperStop.data.status.active, false);
 
+  // Sin sesión web real de Steam, estas rutas informan el error en vez de simular un éxito.
   const rAlchemy = await f.request("/api/alchemy/craft-booster", { accountId: "user2", appId: 730 });
-  assert.equal(rAlchemy.response.status, 200);
-  assert.equal(rAlchemy.data.success, true);
+  assert.equal(rAlchemy.response.status, 400);
+  assert.equal(rAlchemy.data.success, false);
+  assert.ok(rAlchemy.data.error);
 
   const rLevelCraft = await f.request("/api/level/craft", { accountId: "user2", appId: 730 });
-  assert.equal(rLevelCraft.response.status, 200);
-  assert.equal(rLevelCraft.data.success, true);
-  assert.equal(rLevelCraft.data.xpGained, 100);
+  assert.equal(rLevelCraft.response.status, 400);
+  assert.equal(rLevelCraft.data.success, false);
 
   const rArtworkPatch = await f.request("/api/artwork/patch", { imagePayload: `data:image/png;base64,${samplePngB64}` });
   assert.equal(rArtworkPatch.response.status, 200);

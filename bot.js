@@ -1975,8 +1975,11 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
       const livePlayersMatch = url.pathname.match(/^\/api\/games\/(\d+)\/live-players$/);
       if ((livePlayersMatch || url.pathname === '/api/live-players') && req.method === 'GET') {
         const id = appId(livePlayersMatch ? livePlayersMatch[1] : url.searchParams.get('appid'));
-        const accId = url.searchParams.get('accountId') || cfg.accounts[0]?.id || '';
-        const client = accId && accId !== 'demo' ? clients.get(accId) : null;
+        // Solo la cuenta de esta sesión: nunca usar la conexión de otro usuario como respaldo.
+        let client = null;
+        if (url.searchParams.get('accountId') && url.searchParams.get('accountId') !== 'demo') {
+          try { client = clients.get(getAccount(req, url).id) || null; } catch {}
+        }
         let webCount = null;
         try {
           const webRes = await safeSteamFetch(`https://api.steampowered.com/ISteamUserStats/GetNumberOfCurrentPlayers/v1/?appid=${id}`, { timeoutMs: 3500 });
@@ -1989,9 +1992,8 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
         } catch {}
         const cmCount = webCount === null && client ? await getLivePlayerCount(client, id, { timeoutMs: 1200 }) : null;
         const liveCount = typeof webCount === 'number' ? webCount : (typeof cmCount === 'number' ? cmCount : null);
-        const fallbackMap = { 730: 1184200, 440: 78450, 570: 642100, 620: 3890, 550: 28400, 690790: 2410, 34830: 420 };
-        const playerCount = typeof liveCount === 'number' ? liveCount : (fallbackMap[id] ?? 0);
-        return json(res, 200, { appid: id, playerCount, live: typeof liveCount === 'number' });
+        // Sin dato real devolvemos null: antes se inventaban cifras fijas que la UI mostraba como reales.
+        return json(res, 200, { appid: id, playerCount: typeof liveCount === 'number' ? liveCount : null, live: typeof liveCount === 'number' });
       }
       const donorSchemaMatch = url.pathname.match(/^\/api\/games\/(\d+)\/donor-schema$/);
       if (donorSchemaMatch && req.method === 'GET') {
