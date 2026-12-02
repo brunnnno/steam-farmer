@@ -315,6 +315,12 @@ window.SF_PHRASES = [
   ['No scheduled achievement tasks running.', 'No hay tareas de logros programadas en curso.'],
   ['No active timed schedules.', 'No hay programas activos.'],
 
+  // Vistas
+  ['Card farming is off', 'El farmeo de cromos está apagado'],
+  ['Turn it on to farm trading-card drops automatically with the ASF 2-hour rule. Drops, badges and sets will show up here.', 'Activalo para farmear drops de cromos automáticamente con la regla ASF de 2 horas. Acá vas a ver los drops, las insignias y los sets.'],
+  ['Turn on card farming', 'Activar farmeo de cromos'],
+  ['Sections', 'Secciones'],
+
   // Auditor
   ['AUDITOR · READ ONLY', 'AUDITOR · SOLO LECTURA'],
   ['🧹 Achievement residue auditor', '🧹 Auditor de residuos de logros'],

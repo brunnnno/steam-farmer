@@ -8,7 +8,7 @@ function ui(t, responder,initialSession=()=>new Promise(()=>{})) {
   w.eval(fs.readFileSync(path.join(__dirname,'../public/achievement-availability.js'),'utf8'));
   w.eval(fs.readFileSync(path.join(__dirname,'../public/draft-settings.js'),'utf8'));
   w.eval(fs.readFileSync(path.join(__dirname,'../public/achievement-live.js'),'utf8'));
-  w.eval(fs.readFileSync(path.join(__dirname,'../public/app.js'),'utf8')+`\nwindow.testUI={load:loadStatus,authenticate:()=>{csrf='test';},lock:showLock,open:openAchModal,close:closeAchModal,filter:setFilter,search:onSearchInput,refresh:forceRefreshAchievements,select:id=>{activeAccountId=id;},activate:a=>{active=a;},unlock:unlockIndividualAchievement,completeProgress:completeAchievementProgress,reviewShared:reviewSharedProgress,history:refreshWriteHistory,live:achievementLive,saveSleep,saveCustomStatus,api,checkAuth,panelUnlock:unlock,csrf:()=>csrf};`);
+  w.eval(fs.readFileSync(path.join(__dirname,'../public/app.js'),'utf8')+`\nwindow.testUI={load:loadStatus,authenticate:()=>{csrf='test';},lock:showLock,open:openAchModal,close:closeAchModal,filter:setFilter,search:onSearchInput,refresh:forceRefreshAchievements,select:id=>{activeAccountId=id;},activate:a=>{active=a;},unlock:unlockIndividualAchievement,completeProgress:completeAchievementProgress,reviewShared:reviewSharedProgress,history:refreshWriteHistory,live:achievementLive,saveSleep,saveCustomStatus,api,checkAuth,panelUnlock:unlock,csrf:()=>csrf,setView,revealInView,viewItems:VIEW_ITEMS,setGuest:setGuestModeLayout};`);
   w.testUI.select('a');return w;
 }
 const response=rows=>({achievements:rows,source:'Steam test',checkedAt:new Date().toISOString()});
@@ -786,7 +786,7 @@ test("Guest Demo / Showcase Mode, View Selector, Sound & Streamer Mode, Net Esti
   assert.ok(w.document.querySelector(".badge-set-pill"));
   assert.ok(w.document.querySelector(".badge-calc-btn"));
   assert.ok(w.document.querySelector("footer.pro-footer"));
-  assert.match(w.document.querySelector("footer.pro-footer").textContent, /v2\.4\.0/);
+  assert.match(w.document.querySelector("footer.pro-footer").textContent, /v3\.0\.0/);
   assert.match(w.document.querySelector("footer.pro-footer").textContent, /github\.com\/brunnnno\/steam-farmer/);
   // 8. Verify Connected Layout Visibility, SAM In-Game inspect-start/inspect-stop, SEO Meta tags, Keyboard Shortcuts ('/' & Escape), and Offline/Online Banner
   assert.equal(w.document.getElementById("playBtn").hidden, false);
@@ -1366,4 +1366,39 @@ test('DOM translator keeps each screen in one language, including dynamic conten
   // Diccionario consistente: sin frases duplicadas ni cruzadas.
   const pairs = w.SF_PHRASES, en = new Set(), es = new Set();
   for (const [a, b] of pairs) { assert.ok(!en.has(a), `duplicate English phrase: ${a}`); assert.ok(!es.has(b), `duplicate Spanish phrase: ${b}`); en.add(a); es.add(b); }
+});
+
+test('view navigation shows one section at a time, remembers the choice and keeps every mapped id in the page', async t => {
+  const html = fs.readFileSync(path.join(__dirname, '../public/index.html'), 'utf8');
+  const w = ui(t, () => ({ accounts: [{ id: 'a', name: 'Main', games: [550], gameNames: { 550: 'L4D2' }, cardDropGames: [], sleepMode: { enabled: false, start: 3, end: 8 } }], presets: [], timezone: 'UTC' }));
+  const d = w.document;
+  // Todo id asignado a una vista existe en el HTML (si no, el bloque quedaría huérfano en silencio).
+  const items = w.testUI.viewItems;
+  for (const [view, ids] of Object.entries(items)) for (const id of ids) assert.ok(d.getElementById(id), `${view}: #${id} missing from index.html`);
+  for (const view of Object.keys(items)) assert.ok(d.querySelector(`.view-tabs [data-view-tab="${view}"]`), `tab for ${view}`);
+  assert.equal(d.body.dataset.view, 'overview');
+  assert.ok(d.getElementById('sessionOverviewPanel').dataset.views.split(' ').includes('overview'));
+  assert.deepEqual(d.getElementById('automationsPanel').dataset.views.split(' ').sort(), ['overview', 'scheduler']);
+  w.testUI.setView('scheduler',{scroll:false});
+  assert.equal(d.body.dataset.view, 'scheduler');
+  assert.equal(d.querySelector('.view-tabs .active').dataset.viewTab, 'scheduler');
+  assert.equal(d.querySelector('.apple-menubar-links .active').dataset.viewTab, 'scheduler');
+  assert.equal(d.querySelector('.view-tabs [aria-current="page"]').dataset.viewTab, 'scheduler');
+  assert.equal(w.localStorage.getItem('sf_view'), 'scheduler');
+  w.testUI.setView('nope',{scroll:false});
+  assert.equal(d.body.dataset.view, 'overview', 'unknown views fall back to the summary');
+  // Un atajo que antes solo hacía scroll a un panel ahora cambia a la vista que lo contiene.
+  w.testUI.setGuest(false); w.testUI.setView('library',{scroll:false}); w.testUI.revealInView(d.getElementById('residueAuditPanel'));
+  assert.equal(d.body.dataset.view, 'scheduler');
+  // Clic en una pestaña (sin recargar la página).
+  d.querySelector('.view-tabs [data-view-tab="cards"]').click();
+  assert.equal(d.body.dataset.view, 'cards');
+  // Los invitados no usan vistas: la landing y la demo se ven completas.
+  w.testUI.setGuest(true);
+  assert.equal(d.body.classList.contains('has-account'), false);
+  assert.equal(d.getElementById('viewTabs').hidden, true);
+  w.testUI.setGuest(false);
+  assert.equal(d.body.classList.contains('has-account'), true);
+  assert.equal(d.getElementById('viewTabs').hidden, false);
+  assert.ok(/data-view-tab="captures"/.test(html));
 });

@@ -90,7 +90,7 @@ const i18n = {
     footerCommunity: "Enlaces Comunitarios",
     footerSteamStatus: "Estado de la Red de Steam ↗",
     footerReportIssue: "Reporte de Problemas ↗",
-    landingHeroEyebrow: "AUTONOMOUS STEAM CLOUD CONTROL ROOM · v2.4.0",
+    landingHeroEyebrow: "AUTONOMOUS STEAM CLOUD CONTROL ROOM · v3.0.0",
     landingHeroTitle: "Tu Centro de Control Autónomo para Steam",
     landingHeroLead: "Impulsa tus Horas, Cromos y Logros de Steam en la Nube",
     landingHeroSubtitle: "Farmea cromos 24/7 en la nube sin tener la PC encendida con la regla óptima de 2 horas de ASF, gestiona logros y estadísticas INT/FLOAT por protocolo nativo y programa desbloqueos humanizados con persistencia en PostgreSQL.",
@@ -301,7 +301,7 @@ const i18n = {
     footerCommunity: "Community Links",
     footerSteamStatus: "Steam Network Status ↗",
     footerReportIssue: "Report an Issue ↗",
-    landingHeroEyebrow: "AUTONOMOUS STEAM CLOUD CONTROL ROOM · v2.4.0",
+    landingHeroEyebrow: "AUTONOMOUS STEAM CLOUD CONTROL ROOM · v3.0.0",
     landingHeroTitle: "Autonomous Steam Cloud Control Room",
     landingHeroLead: "Start Boosting Your Steam Hours, Cards & Achievements in the Cloud",
     landingHeroSubtitle: "Farm trading cards 24/7 in the cloud without keeping your PC on using ASF's optimal 2-hour rule, manage achievements and INT/FLOAT stats via native Steam protocol, and schedule humanized Box-Muller unlocks with PostgreSQL persistence.",
@@ -859,6 +859,8 @@ function updateActiveAccountControlsI18n(acc = active) {
 }
 function setGuestModeLayout(isGuest) {
   const guest = Boolean(isGuest);
+  document.body.classList.toggle('has-account', !guest);
+  if ($('viewTabs')) $('viewTabs').hidden = guest;
   if ($('saasLandingSection')) $('saasLandingSection').hidden = !guest;
   if ($('headerGuestConnectBtn')) {
     $('headerGuestConnectBtn').hidden = !guest;
@@ -2265,7 +2267,7 @@ function renderAchModal(page=achievementPage) {
       }
       if(techBody.childNodes.length)info.append(techDrawer);
 
-      const tdPct=element('td',undefined,'ach-td-pct');
+      const tdPct=element('td',undefined,'ach-td-pct'+(a.percent===null?' is-unknown':''));
       const tierCls=a.tier?(' tier-'+String(a.tier).toLowerCase()):'';
       const rarityPill=element('small',a.percent===null?'Unknown rarity':`${isVeryRare?'⭐ ':''}${a.tier} · ${a.percent.toFixed(1)}%`,'ach-rarity-pill'+(isVeryRare?' rare-gold':'')+tierCls);
       tdPct.append(rarityPill);
@@ -2276,7 +2278,7 @@ function renderAchModal(page=achievementPage) {
         tdPct.append(miniBar);
       }
 
-      const tdRarity=element('td',undefined,'ach-td-rarity');
+      const tdRarity=element('td',undefined,'ach-td-rarity'+(a.percent===null?' is-unknown':''));
       const rDot=element('span',undefined,'ach-rarity-dot '+String(a.tier||'unknown').toLowerCase());
       tdRarity.append(rDot,element('span',a.tier||'Unknown'));
 
@@ -2312,6 +2314,7 @@ function renderAchModal(page=achievementPage) {
       tbody.append(row);
     }
     table.append(thead,tbody);
+    table.classList.toggle('no-rarity', !tbody.querySelector('.ach-td-pct:not(.is-unknown)'));
     tableWrap.append(table);
     renderedNodes.push(tableWrap);
   }
@@ -4372,7 +4375,7 @@ if($('btnLandingLiveDemo'))$('btnLandingLiveDemo').addEventListener('click',()=>
   openAchModal(730,'Counter-Strike 2',false,'web','achievements');
 });
 if($('footerLinkSam'))$('footerLinkSam').addEventListener('click',e=>{e.preventDefault();openAchModal(730,'Counter-Strike 2',false,active?.connected?'auto':'web','achievements');});
-if($('footerLinkAsf'))$('footerLinkAsf').addEventListener('click',e=>{if($('cardsPanel')){$('cardsPanel').hidden=false;$('cardsPanel').open=true;}});
+if($('footerLinkAsf'))$('footerLinkAsf').addEventListener('click',e=>{if($('cardsPanel')){$('cardsPanel').hidden=false;$('cardsPanel').open=true;}setView('cards');});
 if($('footerLinkTasks'))$('footerLinkTasks').addEventListener('click',e=>{if($('automationsPanel'))$('automationsPanel').open=true;});
 applyOledTheme(oledTheme);
 applyLanguage(currentLang);
@@ -4448,6 +4451,7 @@ function updateHeroCarouselPosition() {
 function openSchedulerForGame(appid) {
   const panel = $('scheduledAchievementsPanel');
   if (panel) {
+    setView('scheduler', { scroll: false });
     panel.open = true;
     panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
@@ -5746,3 +5750,67 @@ async function enablePushNotifications() {
   renderPushControls(); refreshAccountHealth(true);
 }
 if ($('healthPanel')) $('healthPanel').addEventListener('toggle', () => { if ($('healthPanel').open) renderPushControls(); });
+
+// ===== Navegación por vistas =====
+// El tablero era una sola página de ~3.400 px. Cada bloque pertenece a una vista y el CSS muestra solo la activa
+// (body[data-view]); el DOM no se mueve, así que ids, eventos y tests siguen igual.
+const VIEW_ITEMS = {
+  overview: ['accountsBarSection', 'healthPanel', 'heroCarouselSection', 'sessionOverviewPanel', 'automationsPanel'],
+  library: ['gameControlsSection', 'librarySection'],
+  scheduler: ['scheduledAchievementsPanel', 'residueAuditPanel', 'automationsPanel'],
+  cards: ['cardsPanel', 'cardsEmpty'],
+  captures: ['overwatch2003Panel']
+};
+const VIEW_NAMES = Object.keys(VIEW_ITEMS);
+let currentView = 'overview';
+(function tagViewItems() {
+  const header = document.querySelector('main header, .container > header, body header');
+  if (header) header.dataset.views = 'overview';
+  for (const [view, ids] of Object.entries(VIEW_ITEMS)) {
+    for (const id of ids) {
+      const el = $(id);
+      if (!el) continue;
+      const set = new Set((el.dataset.views || '').split(' ').filter(Boolean));
+      set.add(view);
+      el.dataset.views = [...set].join(' ');
+    }
+  }
+})();
+function viewOfElement(el) {
+  const holder = el?.closest?.('[data-views]');
+  return holder ? holder.dataset.views.split(' ')[0] : null;
+}
+function setView(view, { scroll = true, save = true } = {}) {
+  if (!VIEW_NAMES.includes(view)) view = 'overview';
+  currentView = view;
+  document.body.dataset.view = view;
+  for (const tab of document.querySelectorAll('[data-view-tab]')) {
+    const on = tab.dataset.viewTab === view;
+    tab.classList.toggle('active', on);
+    if (on) tab.setAttribute('aria-current', 'page'); else tab.removeAttribute('aria-current');
+  }
+  // Las vistas de un solo panel lo muestran abierto: entrar a Capturas y ver un panel plegado no aporta nada.
+  if (view === 'captures' && $('overwatch2003Panel')) $('overwatch2003Panel').open = true;
+  if (save) { try { localStorage.setItem('sf_view', view); } catch {} try { history.replaceState(null, '', '#' + view); } catch {} }
+  if (scroll) { try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch { window.scrollTo(0, 0); } }
+}
+// Mostrar la vista que contiene un elemento (lo usan los atajos que antes hacían scroll a un panel).
+function revealInView(el) {
+  const view = viewOfElement(el);
+  if (view && document.body.classList.contains('has-account') && !el.closest('[data-views]').dataset.views.split(' ').includes(currentView)) setView(view, { scroll: false });
+}
+document.addEventListener('click', event => {
+  const tab = event.target.closest?.('[data-view-tab]');
+  if (tab) { event.preventDefault(); setView(tab.dataset.viewTab); return; }
+  const link = event.target.closest?.('a[href^="#"]');
+  const target = link && link.getAttribute('href').length > 1 ? document.getElementById(link.getAttribute('href').slice(1)) : null;
+  if (target && viewOfElement(target)) { revealInView(target); }
+});
+if ($('cardsEmptyEnableBtn')) $('cardsEmptyEnableBtn').addEventListener('click', () => { if ($('cardsBtn')) $('cardsBtn').click(); });
+(function initView() {
+  let initial = (location.hash || '').slice(1);
+  if (!VIEW_NAMES.includes(initial)) { try { initial = localStorage.getItem('sf_view') || ''; } catch { initial = ''; } }
+  setView(VIEW_NAMES.includes(initial) ? initial : 'overview', { scroll: false, save: false });
+})();
+
+if ($('notice')) $('notice').addEventListener('click', () => { $('notice').hidden = true; });
