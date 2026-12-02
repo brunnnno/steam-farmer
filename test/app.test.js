@@ -870,7 +870,7 @@ test('PIN-free auto-session, direct 1-click unlock/remove, SamRewritten statisti
       }
       if (/INSERT INTO steamfarmer_timed_queue/i.test(s)) {
         const list = dbQueue.get(params[0]) || [];
-        list.push({ job_id: params[0], item_index: params[1], apiname: params[2], action: params[3], run_at: params[4], completed: false, error: null });
+        list.push({ job_id: params[0], item_index: params[1], apiname: params[2], action: params[3], run_at: params[4], completed: false, error: null, meta: params[5] ? JSON.parse(params[5]) : null });
         dbQueue.set(params[0], list);
         return { rows: [] };
       }
@@ -905,7 +905,7 @@ test('PIN-free auto-session, direct 1-click unlock/remove, SamRewritten statisti
         const rows = [...dbJobs.values()].filter(j => ["active", "paused_collision"].includes(j.status) && (!params[0] || j.account_id === params[0]));
         return { rows };
       }
-      if (/SELECT item_index, apiname, action, run_at, completed FROM steamfarmer_timed_queue/i.test(s)) {
+      if (/SELECT item_index, apiname, action, run_at, completed(, error, meta)? FROM steamfarmer_timed_queue/i.test(s)) {
         const rows = (dbQueue.get(params[0]) || []).slice().sort((a, b) => a.item_index - b.item_index);
         return { rows };
       }
@@ -1148,10 +1148,32 @@ test('PIN-free auto-session, direct 1-click unlock/remove, SamRewritten statisti
   assert.match(platApiRes.data.message, /Modo Platino Realista activado:/);
   assert.deepEqual(platApiRes.data.remaining.map(r => r.apiname), ["ACT_1", "SNIPER_KILLER", "ACT_2"]);
 
+
   // Verify activeNonStealthApps is active during session 0 window and inactive during the 10-20h rest pause
   const firstSessionEndMs = Date.parse(platApiRes.data.sessions[0].endAt);
   assert.deepEqual(f.app.timedManager.activeNonStealthApps("user2", firstSessionEndMs - 60000), [34830]);
   assert.deepEqual(f.app.timedManager.activeNonStealthApps("user2", firstSessionEndMs + 5 * 3600000), []);
+  // Plan sellado: "Analizar" devuelve un planId y "Auto-Programar" ejecuta exactamente ese cronograma.
+  const sealedPreview = await f.request("/api/achievement/timed", {
+    accountId: "user2", appid: 34830, action: "preview", bulkAction: "unlock_all", spacing: "platinum",
+    pacingMode: "legal_completionist", percentages: { ACT_1: 78.5, SNIPER_KILLER: 22.0, ACT_2: 3.4 }
+  });
+  assert.equal(sealedPreview.response.status, 200, JSON.stringify(sealedPreview.data));
+  assert.match(sealedPreview.data.planId, /^[0-9a-f-]{36}$/);
+  const sealedStart = await f.request("/api/achievement/timed", {
+    accountId: "user2", appid: 34830, bulkAction: "unlock_all", spacing: "platinum",
+    pacingMode: "legal_completionist", planId: sealedPreview.data.planId
+  });
+  assert.equal(sealedStart.response.status, 200, JSON.stringify(sealedStart.data));
+  assert.equal(sealedStart.data.sealedPlan, true);
+  assert.deepEqual(sealedStart.data.remaining.map(r => r.apiname), sealedPreview.data.queue.map(q => q.apiname));
+  const sealedBase = Date.parse(sealedStart.data.remaining[0].runAt) - sealedPreview.data.queue[0].offsetMs;
+  sealedStart.data.remaining.forEach((r, i) => assert.ok(Math.abs(Date.parse(r.runAt) - sealedBase - sealedPreview.data.queue[i].offsetMs) < 50));
+  const reusedPlan = await f.request("/api/achievement/timed", {
+    accountId: "user2", appid: 34830, bulkAction: "unlock_all", spacing: "platinum", planId: sealedPreview.data.planId
+  });
+  assert.equal(reusedPlan.data.sealedPlan, false);
+  assert.match(reusedPlan.data.planNotice, /plan nuevo/);
   await f.request("/api/achievement/timed", { accountId: "user2", appid: 34830, action: "cancel" });
 
   // 17. Sub-100ms Low-Latency Direct Achievement Write
@@ -1255,7 +1277,7 @@ test('PIN-free auto-session, direct 1-click unlock/remove, SamRewritten statisti
       if (/SELECT job_id, account_id, appid, status, config, started_at FROM steamfarmer_timed_jobs/i.test(s)) {
         return { rows: [...expiredJobs.values()].filter(j => ["active", "paused_collision"].includes(j.status)) };
       }
-      if (/SELECT item_index, apiname, action, run_at, completed FROM steamfarmer_timed_queue/i.test(s)) {
+      if (/SELECT item_index, apiname, action, run_at, completed(, error, meta)? FROM steamfarmer_timed_queue/i.test(s)) {
         return { rows: expiredQueue.get(params[0]) || [] };
       }
       if (/UPDATE steamfarmer_timed_jobs SET status = 'cancelled'/i.test(s)) {
@@ -1281,8 +1303,11 @@ test('PIN-free auto-session, direct 1-click unlock/remove, SamRewritten statisti
   assert.equal(firedImmediately.length, 0, "Expired rehydrated items must not fire in a 50ms avalanche");
   const dirtStatus = mgrExpired.status("user2", 690790);
   assert.equal(dirtStatus.active, true);
-  assert.ok(Date.parse(dirtStatus.remaining[0].runAt) - Date.now() >= 100000, "First expired item must be scheduled ~2 minutes in the future");
-  assert.ok(Date.parse(dirtStatus.remaining[1].runAt) - Date.now() >= 220000, "Second expired item must be scheduled ~4 minutes in the future");
+  // Downtime-aware recovery: the whole plan shifts by the downtime, preserving the original 30-minute spacing.
+  assert.ok(Date.parse(dirtStatus.remaining[0].runAt) - Date.now() >= 50000, "First overdue item resumes about a minute after restart");
+  const recoveredGap = Date.parse(dirtStatus.remaining[1].runAt) - Date.parse(dirtStatus.remaining[0].runAt);
+  assert.ok(Math.abs(recoveredGap - 1800000) < 2000, `Original spacing must be preserved (got ${recoveredGap}ms)`);
+  assert.ok(dirtStatus.recovery && dirtStatus.recovery.shiftedMs >= 3600000, "Recovery reports the recovered downtime");
 
   // Verify cancel() purges uncompleted items from PostgreSQL steamfarmer_timed_queue
   mgrExpired.cancel("user2", 690790);

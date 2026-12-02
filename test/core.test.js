@@ -1716,4 +1716,147 @@ test('phantom achievements (bit 0 with a retained unlock date) are primed and cl
   assert.deepEqual(server.writes[0].stats.map(s=>[s.stat_id,s.stat_value>>>0]),[[1,0b011]],'first write primes only the selected phantom bit on top of the real value');
   assert.ok(['confirmed','unknown'].includes(res.outcome));
 });
+async function unlockOne(client,apiname){
+  const read=(cl,id,o)=>requestSnapshot(cl,id,o);
+  const initial=await read(client,550,{skipLibrarySummary:true});
+  const sel=[{apiname,action:'unlock'}];
+  const plan=prepareChanges(initial,550,sel,new Map(),undefined,{bulk:true,allowRetoggle:true});
+  return applyChanges(client,550,sel,{expectedRevision:plan.revision,initialSnapshot:initial,initialReceipts:new Map(),bulk:true,allowRetoggle:true,overrideCooldown:true,fastDirect:true,send:store,read,readHistory:async()=>new Map(),beforeSend:async p=>({operationId:'66666666-6666-6666-6666-666666666666',...p})});
+}
+test('a plain unlock sends one write; only a retained old date uses the refresh cycle',async()=>{
+  const fresh=fakeSteam({bits:0b001,times:[past,0,0]});
+  const r1=await unlockOne(fresh.client,'THIRD');
+  assert.equal(r1.outcome,'confirmed');assert.equal(fresh.server.writes.length,1,'no unlock/lock/unlock flicker');assert.equal(fresh.server.bits,0b101);
+  const retained=fakeSteam({bits:0b001,times:[past,0,past]});
+  const r2=await unlockOne(retained.client,'THIRD');
+  assert.equal(r2.outcome,'confirmed');assert.ok(retained.server.writes.length>1,'old retained date is refreshed');assert.equal(retained.server.stale,0);
+  assert.ok(retained.server.times[2]>past,'the date is renewed to now');
+});
+})();
+
+// === [timed-scheduler-reliability.test.js] ===
+(() => {
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+const {TimedModificationManager,buildRealisticPlatinumSchedule}=require('../lib/steam-protocol');
+const tmpFile=()=>path.join(fs.mkdtempSync(path.join(os.tmpdir(),'sf-timed-')),'timed-jobs.json');
+const until=async(cond,ms=3000)=>{const end=Date.now()+ms;while(!cond()&&Date.now()<end)await new Promise(r=>setTimeout(r,15));return cond();};
+const items=n=>Array.from({length:n},(_,i)=>({apiname:'A'+i,action:'unlock',name:'Logro '+i,percent:50-i}));
+
+test('a manual pause survives a restart and resuming recovers the whole paused time',async()=>{
+  const file=tmpFile(),ran=[];
+  const m1=new TimedModificationManager({file});
+  m1.start({accountId:'acc',appid:550,items:items(2),customDelaysMs:[400,900],executeItem:async i=>{ran.push(i.apiname);}});
+  assert.equal(m1.pauseJob('acc',550),true);await m1.flush();m1.cancelAll();
+  const m2=new TimedModificationManager({file});
+  assert.equal(await m2.rehydrate({executeItemFactory:()=>async i=>{ran.push(i.apiname);}}),1);
+  const st=m2.status('acc',550);
+  assert.equal(st.pausedManually,true);assert.equal(st.pauseReason,'manual');
+  await new Promise(r=>setTimeout(r,1000));assert.deepEqual(ran,[],'nothing runs while paused, even after a restart');
+  const gapBefore=Date.parse(st.remaining[1].runAt)-Date.parse(st.remaining[0].runAt);
+  m2.resumeJob('acc',550);
+  const after=m2.status('acc',550);
+  assert.ok(Math.abs((Date.parse(after.remaining[1].runAt)-Date.parse(after.remaining[0].runAt))-gapBefore)<5,'spacing preserved');
+  assert.ok(await until(()=>ran.length===2));m2.cancelAll();
+});
+
+test('parallel rehydrations restore one job and execute each achievement exactly once',async()=>{
+  const file=tmpFile(),ran=[];
+  const m1=new TimedModificationManager({file});
+  m1.start({accountId:'acc',appid:440,items:items(2),customDelaysMs:[100000,200000],executeItem:async()=>{}});
+  await m1.flush();m1.cancelAll();
+  const saved=JSON.parse(fs.readFileSync(file,'utf8'));saved[0].queue.forEach((q,i)=>{q.runAt=new Date(Date.now()-60000+i*50).toISOString();});fs.writeFileSync(file,JSON.stringify(saved));
+  const m2=new TimedModificationManager({file,retryDelaysMs:[]});
+  const factory=()=>async i=>{ran.push(i.apiname);};
+  const [a,b]=await Promise.all([m2.rehydrate({executeItemFactory:factory}),m2.rehydrate({accountId:'acc',executeItemFactory:factory})]);
+  assert.equal(a+b,1);
+  const st=m2.status('acc',440);
+  assert.ok(st.recovery&&st.recovery.shiftedMs>=60000,'downtime recovery is reported');
+  assert.ok(Date.parse(st.remaining[0].runAt)-Date.now()>40000,'no immediate burst after the restart');
+  assert.ok(Math.abs(Date.parse(st.remaining[1].runAt)-Date.parse(st.remaining[0].runAt)-50)<5,'original spacing preserved');
+  m2.unlockNextNow('acc',440);await until(()=>ran.length>=1,1500);await new Promise(r=>setTimeout(r,200));
+  assert.deepEqual(ran,['A0'],'exactly one execution per item');m2.cancelAll();
+});
+
+test('an unavailable account pauses the job without burning retries and resumes after reconnecting',async()=>{
+  let online=false;const ran=[];
+  const m=new TimedModificationManager({retryDelaysMs:[20,20,20]});
+  m.start({accountId:'acc',appid:730,items:items(1),customDelaysMs:[30],executeItem:async i=>{if(!online)throw Object.assign(new Error('Steam disconnected.'),{code:'account_unavailable',reason:'offline'});ran.push(i.apiname);return {outcome:'confirmed'};}});
+  assert.ok(await until(()=>m.status('acc',730).pausedByCollision));
+  const st=m.status('acc',730);
+  assert.equal(st.pauseReason,'offline');assert.equal(st.remaining.length,1);assert.equal(st.failedCount,0);assert.equal(st.retryCount,0);
+  online=true;m.resumeAccount('acc');
+  assert.ok(await until(()=>ran.length===1));
+  assert.equal(m.status('acc',730).history.at(-1).outcome,'confirmed');m.cancelAll();
+});
+
+test('an unconfirmed Steam result is retried and permanent failures can be re-queued',async()=>{
+  let calls=0,failAll=true;const done=[];
+  const m=new TimedModificationManager({retryDelaysMs:[20]});
+  m.start({accountId:'acc',appid:620,items:items(2),customDelaysMs:[20,60],executeItem:async i=>{
+    calls++;
+    if(i.apiname==='A0'&&calls===1)throw Object.assign(new Error('Steam has not confirmed'),{code:'not_confirmed'});
+    if(i.apiname==='A1'&&failAll)throw new Error('Steam rejected the write');
+    done.push(i.apiname);return {outcome:'confirmed'};
+  }});
+  assert.ok(await until(()=>!m.status('acc',620).active));
+  let st=m.status('acc',620);
+  assert.deepEqual(done,['A0']);assert.equal(st.completedCount,1);assert.equal(st.failedCount,1);
+  assert.deepEqual(st.failedItems.map(f=>f.apiname),['A1']);
+  failAll=false;
+  const r=m.retryFailed('acc',620,{spacingMs:10});assert.equal(r.retried,1);
+  m.unlockNextNow('acc',620);
+  assert.ok(await until(()=>done.includes('A1')));
+  st=m.status('acc',620);assert.equal(st.failedCount,0);assert.deepEqual(st.failedItems,[]);m.cancelAll();
+});
+
+test('quiet hours defer the remaining plan as a block and keep its spacing',async()=>{
+  let quietOnce=true;const ran=[];
+  const m=new TimedModificationManager({quietUntil:(acc,now)=>quietOnce?(quietOnce=false,now+5000):0});
+  m.start({accountId:'acc',appid:570,items:items(2),customDelaysMs:[20,1000020],executeItem:async i=>{ran.push(i.apiname);}});
+  assert.ok(await until(()=>m.status('acc',570).quietDeferral));
+  const st=m.status('acc',570);
+  assert.deepEqual(ran,[]);
+  assert.ok(Math.abs(Date.parse(st.remaining[1].runAt)-Date.parse(st.remaining[0].runAt)-1000000)<5,'block shift keeps spacing');
+  assert.equal(st.history.at(-1).action,'deferred_quiet');m.cancelAll();
+});
+
+test('a sealed preview plan is executed with the exact same order and spacing',()=>{
+  const m=new TimedModificationManager({});
+  const opts={accountId:'acc',appid:34830,items:[{apiname:'ACT_1',action:'unlock',percent:78.5},{apiname:'SNIPER',action:'unlock',percent:22},{apiname:'ACT_2',action:'unlock',percent:3.4}],spacing:'platinum',order:'progression',pacingMode:'legal_completionist',targetHours:18,enableWarmup:true};
+  const plan=m.createPlan(opts);
+  assert.equal(m.takePlan(plan.planId,'other',34830),null,'plans are bound to their account');
+  const sealed=m.takePlan(plan.planId,'acc',34830);assert.ok(sealed);
+  assert.equal(m.takePlan(plan.planId,'acc',34830),null,'a plan is used once');
+  const st=m.start({...opts,plan:sealed,executeItem:async()=>{}});
+  assert.equal(st.planId,plan.planId);
+  assert.deepEqual(st.remaining.map(r=>r.apiname),plan.list.map(i=>i.apiname));
+  const base=Date.parse(st.remaining[0].runAt)-plan.offsets[0];
+  st.remaining.forEach((r,i)=>assert.ok(Math.abs(Date.parse(r.runAt)-base-plan.offsets[i])<5));
+  m.cancelAll();
+});
+
+test('resuming shifts shared session windows once and also moves AFK windows and stat ramps',()=>{
+  const m=new TimedModificationManager({}),now=Date.now();
+  m.start({accountId:'acc',appid:10,items:items(1),customDelaysMs:[3600000],executeItem:async()=>{}});
+  const job=m.jobs.get('acc:10');
+  job.config.playtimeSessions=job.config.sessions;
+  const s0=job.config.sessions[0].startAtMs;
+  job.config.afkWindows=[{startAtMs:now+1000,endAtMs:now+2000}];
+  job.queue[0].statRampSteps=[{runAt:new Date(now+1000).toISOString()}];
+  m.pauseJob('acc',10);job.pausedAt=Date.now()-60000;m.resumeJob('acc',10);
+  const shifted=job.config.sessions[0].startAtMs-s0;
+  assert.ok(shifted>=59000&&shifted<62000,`session shifted once (${shifted})`);
+  assert.ok(job.config.afkWindows[0].startAtMs-(now+1000)>=59000,'AFK window follows the pause');
+  assert.ok(Date.parse(job.queue[0].statRampSteps[0].runAt)-(now+1000)>=59000,'stat ramp follows the pause');
+  m.cancelAll();
+});
+
+test('legal pacing with HLTB target hours builds finite, non-overlapping sessions (Auto-Programar crash)',()=>{
+  const crashItems=()=>[{apiname:'ACT_1',action:'unlock',percent:78.5},{apiname:'SNIPER_KILLER',action:'unlock',percent:22},{apiname:'ACT_2',action:'unlock',percent:3.4}];
+  for(const targetHours of [5,18,60]){
+    const p=buildRealisticPlatinumSchedule(crashItems(),{pacingMode:'legal_completionist',targetHours,baseNowMs:Date.now()});
+    assert.ok(p.playtimeSessions.every(s=>Number.isFinite(s.startAtMs)&&Number.isFinite(s.endAtMs)&&s.endAtMs>s.startAtMs));
+    assert.ok(p.playtimeSessions.every((s,i)=>!i||s.startAtMs>=p.playtimeSessions[i-1].endAtMs));
+  }
+});
 })();

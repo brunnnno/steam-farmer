@@ -3418,8 +3418,14 @@ async function startTimedModifications(overrideOptions={}){
       maxItems:Number(overrideOptions.maxItems??$('timedMaxItemsSelect')?.value??0)||0,
       ...(mode==='selected'?{selection:[...achievementSelection.values()]}:{bulkAction:mode})
     };
+    if(spacing==='platinum'&&mode==='unlock_all'&&!payload.maxItems){
+      const planId=sealedPlanIdFor(`modal|${currentAchAppId}|${payload.pacingMode}|${payload.skipDateSpecific!==false}`);
+      if(planId)payload.planId=planId;
+    }
     const res=await api('/api/achievement/timed',payload);
-    if(res?.message&&$('timedStatusText'))$('timedStatusText').textContent=res.message;
+    sealedSchedulePlan=null;
+    const sealedNote=scheduleStartFeedback(res);
+    if(res?.message&&$('timedStatusText'))$('timedStatusText').textContent=res.message+(sealedNote?` · ${sealedNote}`:'');
     if($('stopTimedBtn'))$('stopTimedBtn').hidden=false;
     notice(res.message||'Timed schedule started.');
     await refreshTimedStatus();
@@ -4602,9 +4608,22 @@ function renderScheduledAchievementsPanel(account) {
   }
 
   activeBox.replaceChildren();
+  const retryJobs = Array.isArray(account.timedJobsNeedingRetry) ? account.timedJobsNeedingRetry : [];
+  for (const rj of retryJobs) {
+    const gTitle = account.gameNames?.[rj.appid] || `AppID ${rj.appid}`;
+    const card = element('div', undefined, 'sched-job-card sched-job-card-retry');
+    const names = rj.failedItems.map(f => f.name).join(', ');
+    card.append(
+      element('strong', `${gTitle} (#${rj.appid}) · terminado con ${rj.failedCount} fallido${rj.failedCount === 1 ? '' : 's'}`),
+      element('p', `${rj.completedCount}/${rj.totalCount} aplicados. Pendientes por error de Steam: ${names}${rj.failedCount > rj.failedItems.length ? '…' : ''}`, 'pioneer-card-desc')
+    );
+    const row = element('div', undefined, 'sam-row-actions');
+    row.append(retryFailedButton(account, rj.appid));
+    card.append(row);
+    activeBox.append(card);
+  }
   if (!timedJobs.length) {
-    const emptyMsg = element('div', 'No hay juegos desbloqueando logros en automático en este momento.', 'sched-empty-state');
-    activeBox.append(emptyMsg);
+    if (!retryJobs.length) activeBox.append(element('div', 'No hay juegos desbloqueando logros en automático en este momento.', 'sched-empty-state'));
     return;
   }
 
@@ -4621,13 +4640,12 @@ function renderScheduledAchievementsPanel(account) {
     );
     const isPaused = job.pausedManually || job.pausedByCollision;
     const inSession = Boolean(job.inActiveSessionWindow);
+    const pauseLabels = { offline: '📡 Esperando conexión con Steam', collision: '⏸️ Pausa por juego en PC', manual: '⏸️ En pausa' };
     const statePill = element(
       'span',
-      job.pausedByCollision
-        ? '⏸️ Pausa por juego en PC'
-        : job.pausedManually
-          ? '⏸️ En Pausa'
-          : inSession
+      isPaused
+        ? (pauseLabels[job.pauseReason] || (job.pausedManually ? pauseLabels.manual : pauseLabels.collision))
+        : inSession
             ? '🟢 Jugando sesión activa en Steam'
             : '🌙 En descanso de Playtime (Juego cerrado)',
       'sched-job-pill' + (isPaused ? ' paused' : inSession ? ' active' : ' resting')
@@ -4676,10 +4694,23 @@ function renderScheduledAchievementsPanel(account) {
       nextInfo.textContent = `🎯 Próximo desbloqueo: ${formatHumanScheduleDate(job.nextRunAt, waitMs)} (⏳ en ${formatWaitCountdown(waitMs)})`;
     }
 
+    // Estado de confiabilidad: fin estimado, recuperación tras reinicio, horario de descanso y fallidos.
+    const healthWrap = element('div', undefined, 'sched-health-row');
+    const fmtWhen = iso => formatHumanScheduleDate(iso, Math.max(0, Date.parse(iso) - Date.now()));
+    if (job.etaAt) healthWrap.append(element('span', `🏁 Fin estimado: ${fmtWhen(job.etaAt)}`, 'sched-health-chip'));
+    if (job.recovery?.shiftedMs) {
+      const hrs = job.recovery.shiftedMs / 3600000;
+      healthWrap.append(element('span', `🔄 Recuperado tras un corte: plan corrido ${hrs >= 1 ? `${hrs.toFixed(1)} h` : `${Math.round(hrs * 60)} min`} sin ráfagas`, 'sched-health-chip'));
+    }
+    if (job.quietDeferral?.until && Date.parse(job.quietDeferral.until) > Date.now() - 3600000) {
+      const t = new Date(job.quietDeferral.until).toLocaleTimeString('es-UY', { hour: '2-digit', minute: '2-digit', hour12: false });
+      healthWrap.append(element('span', `🌙 Respetando tu horario de descanso (hasta las ${t})`, 'sched-health-chip'));
+    }
+    if (job.failedCount > 0) healthWrap.append(element('span', `⚠️ ${job.failedCount} fallido${job.failedCount === 1 ? '' : 's'}`, 'sched-health-chip warn'));
     const upcomingWrap = element('div', undefined, 'sched-upcoming-chips');
     if (Array.isArray(job.upcomingQueue) && job.upcomingQueue.length > 0) {
       job.upcomingQueue.slice(0, 5).forEach((q, idx) => {
-        const tStr = q.runAt ? new Date(q.runAt).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }) : '';
+        const tStr = q.runAt ? formatHumanScheduleDate(q.runAt, Math.max(0, Date.parse(q.runAt) - Date.now())) : '';
         const pStr = typeof q.percent === 'number' ? ` · ${q.percent.toFixed(1)}%` : '';
         const chip = element('span', `#${job.completedCount + idx + 1} ${q.name}${pStr} (${tStr})`, 'sched-queue-chip');
         upcomingWrap.append(chip);
@@ -4741,12 +4772,24 @@ function renderScheduledAchievementsPanel(account) {
       'btn-clear sam-quick-btn'
     );
     actionsRow.append(pauseResumeBtn, openModalBtn, cancelBtn);
+    if (job.failedCount > 0) actionsRow.append(retryFailedButton(account, job.appid));
 
     card.append(head, barBg, sessionBanner, nextInfo);
+    if (healthWrap.childNodes.length) card.append(healthWrap);
     if (upcomingWrap.childNodes.length) card.append(upcomingWrap);
     card.append(actionsRow);
     activeBox.append(card);
   }
+}
+
+function retryFailedButton(account, appid) {
+  return button('🔁 Reintentar fallidos', async () => {
+    try {
+      const r = await api('/api/achievement/timed', { accountId: account.id, appid, action: 'retry_failed' });
+      if (r?.message) notice(r.message);
+      await loadStatus();
+    } catch (e) { notice(e.message); }
+  }, 'btn-purple sam-quick-btn');
 }
 
 function updateModalExternalHunterLinks(appid) {
@@ -4794,6 +4837,10 @@ function formatHumanScheduleDate(isoStr, offsetMs) {
 function renderSchedulePreviewBox(res, box, isDonor = false) {
   if (!box || !res) return;
   box.replaceChildren();
+  if (res.planId) {
+    const until = res.planExpiresAt ? new Date(res.planExpiresAt).toLocaleTimeString('es-UY', { hour: '2-digit', minute: '2-digit', hour12: false }) : '';
+    box.append(element('div', `🔒 Plan sellado: si lo iniciás antes de las ${until} se ejecuta exactamente este cronograma (mismo orden y mismos intervalos).`, 'sched-sealed-note'));
+  }
   const estDays = Number(res.estimatedDays || 1);
   const estMonths = Number(res.estimatedMonths || (estDays / 30).toFixed(1));
   const spanText = estDays >= 45
@@ -4879,6 +4926,19 @@ function renderSchedulePreviewBox(res, box, isDonor = false) {
   box.append(listWrap);
 }
 
+// Plan sellado: la vista previa devuelve un planId y el inicio lo reutiliza, así se ejecuta exactamente lo que se analizó.
+let sealedSchedulePlan = null;
+function rememberSealedPlan(res, signature) {
+  sealedSchedulePlan = res?.planId ? { planId: res.planId, signature, expiresAt: Date.parse(res.planExpiresAt) || Date.now() + 14 * 60000 } : null;
+}
+function sealedPlanIdFor(signature) {
+  if (!sealedSchedulePlan || sealedSchedulePlan.signature !== signature || Date.now() > sealedSchedulePlan.expiresAt) return null;
+  return sealedSchedulePlan.planId;
+}
+function scheduleStartFeedback(res) {
+  if (res?.sealedPlan) return '🔒 Se está ejecutando exactamente el plan que analizaste.';
+  return res?.planNotice || '';
+}
 async function previewModalSchedule() {
   if (!currentAchAppId || !activeAccountId) return;
   updateModalExternalHunterLinks(currentAchAppId);
@@ -4902,6 +4962,7 @@ async function previewModalSchedule() {
       percentages: buildCurrentPercentagesMap(),
       bulkAction: 'unlock_all'
     });
+    rememberSealedPlan(res, `modal|${currentAchAppId}|${selectedPlatinumPace}|${skipDateSpecific}`);
     renderSchedulePreviewBox(res, box, false);
   } catch (e) {
     box.replaceChildren(element('p', e.message, 'pioneer-card-desc'));
@@ -4976,8 +5037,11 @@ async function previewDashboardSchedule() {
       skipDateSpecific,
       simulateOffDays,
       enableStatRamping,
+      enableWarmup,
+      simulateAfkPauses,
       bulkAction: 'unlock_all'
     });
+    rememberSealedPlan(res, `dash|${appid}|${pace}|${skipDateSpecific}|${simulateOffDays}|${enableStatRamping}|${enableWarmup}|${simulateAfkPauses}`);
     renderSchedulePreviewBox(res, box, false);
   } catch (e) {
     box.replaceChildren(element('p', e.message, 'pioneer-card-desc'));
@@ -5042,6 +5106,7 @@ async function startDashboardSchedule() {
   const fb = $('schedDashboardFeedback');
   try {
     if (btn) { btn.disabled = true; btn.textContent = '⏳ Activando programación bio-realista…'; }
+    const planId = sealedPlanIdFor(`dash|${appid}|${pace}|${skipDateSpecific}|${simulateOffDays}|${enableStatRamping}|${enableWarmup}|${simulateAfkPauses}`);
     const res = await api('/api/achievement/timed', {
       accountId: activeAccountId,
       appid,
@@ -5051,12 +5116,19 @@ async function startDashboardSchedule() {
       skipDateSpecific,
       simulateOffDays,
       enableStatRamping,
-      bulkAction: 'unlock_all'
+      enableWarmup,
+      simulateAfkPauses,
+      bulkAction: 'unlock_all',
+      ...(planId ? { planId } : {})
     });
-    if (fb && res?.message) fb.textContent = `✅ ${res.message}`;
+    sealedSchedulePlan = null;
+    const sealedNote = scheduleStartFeedback(res);
+    if (fb && res?.message) fb.textContent = `✅ ${res.message}${sealedNote ? ` · ${sealedNote}` : ''}`;
     notice(res?.message || 'Programación legal activada.');
     await loadStatus();
-    await previewDashboardSchedule();
+    // Antes se pedía otra vista previa (aleatoria) y la pantalla mostraba un plan distinto del que corría.
+    const box = $('schedPreviewBox');
+    if (box && !planId) box.replaceChildren(element('p', '✅ Programa en marcha. El cronograma real está en la tarjeta del juego, debajo.', 'pioneer-card-desc'));
   } catch (e) {
     if (fb) fb.textContent = `⚠️ ${e.message}`;
     notice(e.message);

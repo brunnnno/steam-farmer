@@ -25,7 +25,7 @@ if (SteamUser?.prototype && !SteamUser.prototype.__sfWebLogOnGuarded) {
 require('./lib/proto-wire').installSendShim(SteamUser);
 const MAX_STEAM_CONNECTIONS = 12;
 const { LoginSession, EAuthTokenPlatformType, EAuthSessionGuardType } = require('steam-session');
-const { atomicWrite, appId, hour, sleepNow, hashPassword, verifyPassword, Vault, validClientToken } = require('./lib/core');
+const { atomicWrite, appId, hour, sleepNow, sleepEndsAt, hashPassword, verifyPassword, Vault, validClientToken } = require('./lib/core');
 const { generateQrSvg } = require('./lib/qr-svg');
 const {
   readProtocol,
@@ -229,6 +229,11 @@ function createApp(options = {}) {
     pool: options.timedPool || journal.pool || null,
     file: path.join(directory, 'timed-jobs.json'),
     ...(Array.isArray(options.timedRetryDelaysMs) ? { retryDelaysMs: options.timedRetryDelaysMs } : {}),
+    // Respeta el horario de descanso de la cuenta: no se desbloquea nada mientras la cuenta "duerme".
+    quietUntil: (accountId, nowMs) => {
+      const acc = cfg.accounts.find(a => a.id === accountId);
+      return acc?.sleepMode?.enabled ? sleepEndsAt(acc.sleepMode, cfg.timezone, nowMs) : 0;
+    },
     onScheduleChange: accountId => {
       const acc = cfg.accounts.find(a => a.id === accountId);
       if (acc) farming(acc, true);
@@ -264,7 +269,9 @@ function createApp(options = {}) {
     return async item => {
       const acc = cfg.accounts.find(a => a.id === accountId);
       const st = stateFor(accountId), client = clients.get(accountId), identity = client?.steamID?.toString();
-      if (!acc || !st.connected || !client || !identity) throw fail('Steam disconnected.');
+      // Cuenta no disponible: el programador pausa el trabajo y espera, sin gastar reintentos.
+      if (!acc || !st.connected || !client || !identity) throw Object.assign(fail('Steam disconnected.'), { code: 'account_unavailable', reason: 'offline' });
+      if (st.isCollisionPaused) throw Object.assign(fail('Playing on another device.'), { code: 'account_unavailable', reason: 'collision' });
       if (item.action === 'stat_ramp' && item.rampStep) {
         try {
           const step = item.rampStep;
@@ -283,17 +290,21 @@ function createApp(options = {}) {
       const currentAch = view.achievements.find(a => a.apiname === item.apiname);
       if (item.action === 'unlock' && currentAch?.unlocked === true) {
         console.log(`[TimedExecutor] Achievement ${item.apiname} on ${id} is ALREADY UNLOCKED. Skipping write.`);
-        return;
+        return { outcome: 'already' };
       }
       if (item.action === 'remove' && currentAch?.unlocked === false) {
         console.log(`[TimedExecutor] Achievement ${item.apiname} on ${id} is ALREADY LOCKED. Skipping write.`);
-        return;
+        return { outcome: 'already' };
       }
       const singleSel = [{ apiname: item.apiname, action: item.action }];
       const plan = prepareChanges(snap, id, singleSel, recs, undefined, { bulk: true, resetCounters: item.action === 'remove', allowRetoggle: true });
       const hasSchema = await operations.schema();
       const r = await changesWrite(client, id, singleSel, { expectedRevision: plan.revision, bulk: true, resetCounters: item.action === 'remove', allowRetoggle: true, overrideCooldown: true, stealth: Boolean(stealth), readHistory: () => operations.latest(identity, id), beforeSend: async p => hasSchema ? operations.reserve(identity, p, { overrideCooldown: true }) : cleanOperation({ ...p, operationId: crypto.randomUUID(), checkedAt: new Date().toISOString(), outcome: 'requested' }) });
       if (hasSchema) try { await operations.finish(identity, r); } catch {}
+      st.webSessionVersion++; achievementCache.clear();
+      // Antes se contaba como hecho (y se notificaba "🏆") aunque Steam no lo confirmara.
+      // Ahora un resultado no confirmado se reintenta; el reintento relee y se salta si ya quedó aplicado.
+      if (r?.outcome !== 'confirmed') throw Object.assign(fail(r?.message || 'Steam did not confirm the scheduled change.'), { code: 'not_confirmed' });
       try {
         const achRow = view.achievements.find(a => a.apiname === item.apiname);
         const pctCached = percentageCache.get(String(id) + ':api') || percentageCache.get(String(id) + ':titles');
@@ -327,7 +338,8 @@ function createApp(options = {}) {
           }
         );
       } catch {}
-      st.webSessionVersion++; achievementCache.clear(); farming(acc, true);
+      farming(acc, true);
+      return { outcome: 'confirmed' };
     };
   }
   journal.ready().then(() => {
@@ -755,6 +767,7 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
         return;
       }
       st.error = needsLogin ? 'Steam rejected the session. Please sign in again.' : 'Steam disconnected; reconnecting…';
+      timedManager.pauseAccount(acc.id, 'offline');
       if (needsLogin) {
         if (st.reconnectTimer) { clearTimeout(st.reconnectTimer); st.reconnectTimer = null; }
         if (isEnvironmentAccount(acc)) st.error = 'Update STEAM_REFRESH_TOKEN in Render: Steam rejected the session.';
@@ -868,7 +881,7 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
           : st.isFarming
             ? 'manual'
             : 'idle';
-    return { ...acc, personaState: acc.personaState === 7 ? 7 : 1, ignoreSessionCollision: Boolean(acc.ignoreSessionCollision), stealthFarming: Boolean(acc.stealthFarming), privateApps: Boolean(acc.stealthFarming || acc.privateApps), steamDeckSpoofed: Boolean(st.steamDeckSpoofed), steamPoints: st.steamPoints ?? null, totalCardsEarned: st.totalCardsEarned ?? null, tokenSource: isEnvironmentAccount(acc) ? 'environment' : 'local', encryptedSession: isAuthorizedAccount(acc), webSessionReady: Boolean(st.webCookies), tokenAccountMatches: st.tokenAccountMatches, profileName: st.profileName, linkedSteamId: st.steamId64 || acc.mySteamID || '', connected: st.connected, error: st.error, cardError: st.cardError || '', isFarming: st.isFarming, isPaused: st.isPaused, isCollisionPaused: st.isCollisionPaused, isSleepPaused: st.isSleepPaused, sessionStartTime: st.sessionStartTime, runningGames: st.playedGames.filter(x => typeof x === 'number'), cardDropGames: st.cardDropGames, cardsReady: st.cardsReady, scanning: Boolean(st.scanning), badgePagesScanned: st.badgePagesScanned || 0, cardScanAt:st.cardScanAt||null, autoDiscoveryQueue: Boolean(acc.autoDiscoveryQueue), lastDiscoveryQueueAt: st.lastDiscoveryQueueAt || acc.lastDiscoveryQueueAt || null, farmingPhase, inAfkWindow: Boolean(st.inAfkWindow || timedManager.getAccountAfkState(acc.id).inAfkWindow), afkWindowLabel: st.afkWindowLabel || timedManager.getAccountAfkState(acc.id).window?.labelEs || null, interleavingCardsDuringRest: Boolean(acc.cardFarming && timedManager.restingApps(acc.id).size > 0 && timedManager.activeNonStealthApps(acc.id).length === 0), activeTimedJobs: timedManager.listForAccount(acc.id), recentTimedEvents: timedManager.recentEventsForAccount(acc.id), platinumBacklog: acc.platinumBacklog || [], autoChainBacklog: acc.autoChainBacklog !== false, craftableBadges: st.craftableBadges || [], hasIdentitySecret: Boolean(vault.get(acc.id + ':identity_secret')), gameCount: acc.games.length };
+    return { ...acc, personaState: acc.personaState === 7 ? 7 : 1, ignoreSessionCollision: Boolean(acc.ignoreSessionCollision), stealthFarming: Boolean(acc.stealthFarming), privateApps: Boolean(acc.stealthFarming || acc.privateApps), steamDeckSpoofed: Boolean(st.steamDeckSpoofed), steamPoints: st.steamPoints ?? null, totalCardsEarned: st.totalCardsEarned ?? null, tokenSource: isEnvironmentAccount(acc) ? 'environment' : 'local', encryptedSession: isAuthorizedAccount(acc), webSessionReady: Boolean(st.webCookies), tokenAccountMatches: st.tokenAccountMatches, profileName: st.profileName, linkedSteamId: st.steamId64 || acc.mySteamID || '', connected: st.connected, error: st.error, cardError: st.cardError || '', isFarming: st.isFarming, isPaused: st.isPaused, isCollisionPaused: st.isCollisionPaused, isSleepPaused: st.isSleepPaused, sessionStartTime: st.sessionStartTime, runningGames: st.playedGames.filter(x => typeof x === 'number'), cardDropGames: st.cardDropGames, cardsReady: st.cardsReady, scanning: Boolean(st.scanning), badgePagesScanned: st.badgePagesScanned || 0, cardScanAt:st.cardScanAt||null, autoDiscoveryQueue: Boolean(acc.autoDiscoveryQueue), lastDiscoveryQueueAt: st.lastDiscoveryQueueAt || acc.lastDiscoveryQueueAt || null, farmingPhase, inAfkWindow: Boolean(st.inAfkWindow || timedManager.getAccountAfkState(acc.id).inAfkWindow), afkWindowLabel: st.afkWindowLabel || timedManager.getAccountAfkState(acc.id).window?.labelEs || null, interleavingCardsDuringRest: Boolean(acc.cardFarming && timedManager.restingApps(acc.id).size > 0 && timedManager.activeNonStealthApps(acc.id).length === 0), activeTimedJobs: timedManager.listForAccount(acc.id), timedJobsNeedingRetry: timedManager.jobsNeedingRetry(acc.id), recentTimedEvents: timedManager.recentEventsForAccount(acc.id), platinumBacklog: acc.platinumBacklog || [], autoChainBacklog: acc.autoChainBacklog !== false, craftableBadges: st.craftableBadges || [], hasIdentitySecret: Boolean(vault.get(acc.id + ':identity_secret')), gameCount: acc.games.length };
   }
   function rate(key, limit, window = 60000) {
     const now = Date.now(); let r = rates.get(key); if (!r || now >= r.until) { r = { count: 0, until: now + window }; rates.set(key, r); }
@@ -2618,6 +2631,11 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
           farming(acc,true);
           return json(res,200,{...timedManager.status(acc.id,id),...rNow});
         }
+        if(data.action==='retry_failed'){
+          const rRetry=timedManager.retryFailed(acc.id,id);
+          farming(acc,true);
+          return json(res,200,{...timedManager.status(acc.id,id),...rRetry});
+        }
         if(data.action==='fast_forward_session'){
           const rFf=timedManager.fastForwardNextSession(acc.id,id);
           farming(acc,true);
@@ -2658,26 +2676,30 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
         const skipDateSpecific = data.skipDateSpecific !== false;
         const simulateOffDays = data.simulateOffDays !== false;
         const enableStatRamping = data.enableStatRamping !== false;
+        // Las mismas opciones para vista previa e inicio: antes "Analizar" y "Auto-Programar" calculaban
+        // planes distintos (uno sin HLTB, el otro ignorando Calentamiento y Micro-pausas).
+        const enableWarmup = data.enableWarmup !== false;
+        const simulateAfkPauses = data.simulateAfkPauses !== false;
+        const pacingMode=typeof data.pacingMode==='string'?text(data.pacingMode,48):null;
+        const alreadyUnlockedCount=(parsedView.achievements||[]).filter(a=>a.unlocked===true).length;
+        let hltbData = null;
+        if (spacing === 'platinum') {
+          const gameTitle = text(data.gameTitle || acc.gameNames?.[id] || DEMO_CATALOG.find(g => g.id === id)?.name || '', 256);
+          hltbData = await fetchHowLongToBeat(gameTitle, { appid: id }).catch(() => null);
+        }
+        const planOptions={
+          accountId:acc.id,appid:id,items,percentagesMap,
+          targetHours:Number(data.targetHours)||hltbData?.completionistHours||null,hltbData,pacingMode,
+          currentFarmedHours:Number(data.currentFarmedHours)||0,alreadyUnlockedCount,
+          enableWarmup,simulateAfkPauses,skipDateSpecific,simulateOffDays,enableStatRamping,maxItems,
+          amount:Number(data.amount)||5,
+          units:['seconds','minutes','hours'].includes(data.units)?data.units:'minutes',
+          spacing,order,stealth
+        };
         if(data.action==='preview'){
-          const nowMs=Date.now();
-          const pace=typeof data.pacingMode==='string'?data.pacingMode:'legal_completionist';
-          const alreadyUnlockedCount=(parsedView.achievements||[]).filter(a=>a.unlocked===true).length;
-          const plat=require('./lib/steam-protocol').buildRealisticPlatinumSchedule(
-            maxItems>0?require('./lib/steam-protocol').sortAchievementsByProgression(items,percentagesMap).slice(0,maxItems):items,
-            {
-              percentagesMap,
-              pacingMode:pace,
-              currentFarmedHours:Number(data.currentFarmedHours)||0,
-              alreadyUnlockedCount,
-              enableWarmup:data.enableWarmup!==false,
-              simulateAfkPauses:data.simulateAfkPauses!==false,
-              skipDateSpecific,
-              simulateOffDays,
-              enableStatRamping,
-              baseNowMs:nowMs
-            }
-          );
-          const previewQueue=plat.items.map((it,idx)=>({
+          const plan=timedManager.createPlan(planOptions);
+          const plat=plan.plat||{},meta=plan.platinumMeta||{};
+          const previewQueue=plan.list.map((it,idx)=>({
             step:idx+1,
             apiname:it.apiname,
             name:it.name||it.apiname,
@@ -2687,8 +2709,8 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
             isStoryPair:Boolean(it.isStoryPair),
             precededByOffDay:Boolean(it.precededByOffDay),
             statRampSteps:it.statRampSteps||null,
-            offsetMs:plat.offsetsMs[idx]||0,
-            estimatedAt:new Date(nowMs+(plat.offsetsMs[idx]||0)).toISOString()
+            offsetMs:plan.offsets[idx]||0,
+            estimatedAt:new Date(plan.baseNowMs+(plan.offsets[idx]||0)).toISOString()
           }));
           const skippedList=(plat.skippedSpecial||[]).map(it=>({
             apiname:it.apiname,
@@ -2699,54 +2721,40 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
           }));
           return json(res,200,{
             preview:true,
+            planId:plan.planId,
+            planExpiresAt:new Date(plan.baseNowMs+15*60000).toISOString(),
             appid:id,
             totalGameAchievements:(parsedView.achievements||[]).length,
-            alreadyUnlockedCount:(parsedView.achievements||[]).filter(a=>a.unlocked===true).length,
+            alreadyUnlockedCount,
             pendingCount:rawItems.length,
             scheduledCount:previewQueue.length,
             skippedSpecialCount:skippedList.length,
             skippedSpecial:skippedList,
-            estimatedDays:plat.estimatedDays,
-            estimatedMonths:plat.estimatedMonths,
+            estimatedDays:plat.estimatedDays??meta.estimatedDays??null,
+            estimatedMonths:plat.estimatedMonths??null,
             offDaysCount:plat.offDaysCount||0,
             offDaysDates:plat.offDaysDates||[],
             statRampPlan:plat.statRampPlan||[],
-            afkWindows:plat.afkWindows||[],
-            warmupHours:plat.warmupHours||0,
+            afkWindows:meta.afkWindows||[],
+            warmupHours:meta.warmupHours||0,
             warmupReasonEs:plat.warmupReasonEs||null,
-            preFlightAudit:plat.preFlightAudit||null,
-            plannedPlaytimeHours:plat.plannedPlaytimeHours||null,
-            pacingMode:plat.pacingMode,
-            summaryTextEs:plat.summaryTextEs,
+            preFlightAudit:meta.preFlightAudit||null,
+            plannedPlaytimeHours:meta.plannedPlaytimeHours||null,
+            pacingMode:plat.pacingMode||pacingMode,
+            summaryTextEs:meta.summaryTextEs||null,
+            ...(hltbData?{hltb:hltbData}:{}),
             queue:previewQueue
           });
         }
-        let hltbData = null;
-        if (spacing === 'platinum') {
-          const gameTitle = text(data.gameTitle || acc.gameNames?.[id] || DEMO_CATALOG.find(g => g.id === id)?.name || '', 256);
-          hltbData = await fetchHowLongToBeat(gameTitle, { appid: id }).catch(() => null);
-        }
+        const sealedPlan=data.planId?timedManager.takePlan(text(String(data.planId),64),acc.id,id):null;
         const status=timedManager.start({
-          accountId:acc.id,
-          appid:id,
-          items,
-          percentagesMap,
-          targetHours:Number(data.targetHours)||hltbData?.completionistHours||null,
-          hltbData,
-          pacingMode:typeof data.pacingMode==='string'?data.pacingMode:null,
-          currentFarmedHours:Number(data.currentFarmedHours)||0,
-          skipDateSpecific,
-          simulateOffDays,
-          enableStatRamping,
-          maxItems,
-          amount:Number(data.amount)||5,
-          units:['seconds','minutes','hours'].includes(data.units)?data.units:'minutes',
-          spacing,
-          order,
-          stealth,
+          ...planOptions,
+          plan:sealedPlan,
           pausedByCollision:Boolean(st.isCollisionPaused),
           executeItem:makeTimedItemExecutor(acc.id,id,stealth)
         });
+        status.sealedPlan=Boolean(sealedPlan);
+        if(data.planId&&!sealedPlan)status.planNotice='La vista previa venció o no coincide con este juego: se calculó un plan nuevo con las mismas opciones.';
         const msg=spacing==='platinum'&&status.summaryTextEs
           ?status.summaryTextEs
           :`Scheduled ${status.totalCount||items.length} achievement${(status.totalCount||items.length)===1?'':'s'} (${status.order} order, ${status.spacing} spacing).`;
