@@ -1743,9 +1743,23 @@ test('PIN-free auto-session, direct 1-click unlock/remove, SamRewritten statisti
     beforeSend: async p => ({ operationId: "33333333-3333-3333-3333-333333333333", ...p })
   });
   assert.equal(dirtPartialRes.outcome, "confirmed");
-  assert.equal(dirtMasterWipeSeen, true, "applyChanges must send explicit_reset:true with stats:[] even when only a subset of achievements was unlocked");
+  // Quitar UNA fila nunca dispara el borrado total del juego: solo se limpia su bit y su contador vinculado.
+  assert.equal(dirtMasterWipeSeen, false, "a single-row removal must not send the full stats wipe");
   assert.equal(dirtStats.get(1), 0);
-  assert.equal(dirtStats.get(2), 0);
+  assert.equal(dirtStats.get(2), 0, "the linked JUMPS counter is reset so the game does not re-unlock it");
+
+  // "Bloquear todo" (lock_all) sí puede usar el borrado total explícito.
+  dirtMasterWipeSeen = false;
+  dirtStats = new Map([[1, 1], [2, 25], [3, 0]]);
+  const dirtLockAllInit = await readDirt();
+  const dirtLockAllPlan = prepareChanges(dirtLockAllInit, 690790, dirtPartialSel, new Map(), undefined, { bulk: true, resetCounters: true, resetAllCounters: true });
+  const dirtLockAllRes = await applyChanges(dirtClient, 690790, dirtPartialSel, {
+    expectedRevision: dirtLockAllPlan.revision, bulk: true, bulkAction: "lock_all", wipeStats: true, resetCounters: true, allowRetoggle: true, overrideCooldown: true,
+    send: store, read: readDirt, readHistory: async () => new Map(),
+    beforeSend: async p => ({ operationId: "44444444-4444-4444-4444-444444444444", ...p })
+  });
+  assert.equal(dirtLockAllRes.outcome, "confirmed");
+  assert.equal(dirtMasterWipeSeen, true, "lock_all keeps the explicit full wipe");
 
   // 28b. Online Collision Bypass (ignoreSessionCollision): when enabled, playingState(true) in Online mode does NOT empty games to []
   const bypassRes = await f.request("/api/toggle-collision-bypass", { accountId: "user2" });

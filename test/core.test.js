@@ -1645,3 +1645,75 @@ test('wire decoder reads nested loyalty summaries without steam-user schemas',()
   assert.deepEqual(decodeFields(Buffer.alloc(0)),{});
 });
 })();
+
+// === [achievement-removal-regressions.test.js] ===
+(() => {
+const test=require('node:test'),assert=require('node:assert/strict'),{EventEmitter}=require('node:events');
+const Schema=require('steam-user/protobufs/generated/_load.js'),EMsg=require('steam-user/enums/EMsg');
+const {requestSnapshot,parseSnapshot,noteAchievementWrites}=require('../lib/steam-protocol');
+const {applyChanges,store,removalPrimeTargets}=require('../lib/achievement-writer');
+const {prepareChanges}=require('../lib/achievement-changes');
+function kv(obj){const p=[];for(const[k,v]of Object.entries(obj))p.push(Buffer.from([typeof v==='object'?0:1]),Buffer.from(k+'\0'),typeof v==='object'?kv(v):Buffer.from(String(v)+'\0'));p.push(Buffer.from([8]));return Buffer.concat(p);}
+const schema=kv({'550':{stats:{'1':{type:'4',bits:{'0':{name:'CACHE_AND_CARRY',display:{name:{english:'Cache and Carry'}}},'1':{name:'OTHER',display:{name:{english:'Other'}}},'2':{name:'THIRD',display:{name:{english:'Third'}}}}}}}});
+const past=Math.floor(Date.now()/1000)-3600;
+// Servidor Steam falso: exige CRC vigente, explicit_reset permite bajar bits y conserva la fecha vieja (como Steam).
+function fakeSteam({bits=0b011,times=[past,past,0],library=null}={}){
+  const server={bits,times:[...times],crc:100,writes:[],stale:0,library};
+  const c=new EventEmitter();c.steamID={toString:()=> '76561198000000001'};c._currentJobID=0;c._jobs=new Map();c.playingState={blocked:false};
+  c._send=(h,body,cb)=>{
+    if(h.msg===EMsg.ClientGetUserStats){const buf=Buffer.from(Schema.CMsgClientGetUserStatsResponse.encode({game_id:'550',eresult:1,crc_stats:server.crc,schema,stats:[{stat_id:1,stat_value:server.bits}],achievement_blocks:[{achievement_id:1,unlock_time:server.times}]}).finish());queueMicrotask(()=>cb(buf,{msg:EMsg.ClientGetUserStatsResponse}));}
+    else if(h.msg===EMsg.ClientStoreUserStats2){
+      const w=Schema.CMsgClientStoreUserStats2.decode(body);server.writes.push(w);
+      const stale=Number(w.crc_stats)!==server.crc;
+      if(stale)server.stale++;
+      else{for(const s of w.stats||[]){if(s.stat_id!==1)continue;const next=s.stat_value>>>0;
+        for(let b=0;b<3;b++){const was=(server.bits>>b)&1,now=(next>>b)&1;if(!was&&now)server.times[b]=Math.floor(Date.now()/1000);}
+        server.bits=w.explicit_reset?next:(server.bits|next)>>>0;}server.crc++;}
+      queueMicrotask(()=>cb(Buffer.from(Schema.CMsgClientStoreUserStatsResponse.encode({game_id:'550',eresult:1,crc_stats:server.crc,stats_out_of_date:stale,stats_failed_validation:[]}).finish()),{msg:EMsg.ClientStoreUserStatsResponse}));
+    }else if(h.proto?.target_job_name==='Player.GetAchievementsProgress#1'&&server.library!==null){
+      const buf=Buffer.from(Schema.CPlayer_GetAchievementsProgress_Response.encode({achievement_progress:[{appid:550,unlocked:server.library,total:3,cache_time:past}]}).finish());
+      queueMicrotask(()=>cb(buf,{msg:EMsg.ServiceMethodResponse,proto:{target_job_name:'Player.GetAchievementsProgress#1',eresult:1}}));
+    }
+  };
+  return {client:c,server};
+}
+const state=snap=>Object.fromEntries(parseSnapshot(snap,550).achievements.map(r=>[r.apiname,r.unlocked]));
+async function removeOne(client,apiname,extra={}){
+  const read=(cl,id,o)=>requestSnapshot(cl,id,o);
+  const initial=await read(client,550,{skipLibrarySummary:true});
+  const sel=[{apiname,action:'remove'}];
+  const plan=prepareChanges(initial,550,sel,new Map(),undefined,{bulk:true,resetCounters:true,forceLockAll:true});
+  return applyChanges(client,550,sel,{expectedRevision:plan.revision,initialSnapshot:initial,initialReceipts:new Map(),bulk:true,resetCounters:true,allowRetoggle:true,overrideCooldown:true,forceLockAll:true,fastDirect:true,send:store,read,readHistory:async()=>new Map(),beforeSend:async p=>({operationId:'55555555-5555-5555-5555-555555555555',...p}),...extra});
+}
+test('a removed achievement is not resurrected by the stale library summary and the pending count is reported',async()=>{
+  const {client,server}=fakeSteam({bits:0b010,library:2});
+  assert.equal(state(await requestSnapshot(client,550)).CACHE_AND_CARRY,true,'precondition: without the registry the stale summary resurrects it');
+  noteAchievementWrites(client,550,[{statId:1,bitIndex:0,action:'remove'}]);
+  const snap=await requestSnapshot(client,550);
+  assert.deepEqual(state(snap),{CACHE_AND_CARRY:false,OTHER:true,THIRD:false});
+  assert.equal(snap._libraryPendingRemovals,1);
+  noteAchievementWrites(client,550,[{statId:1,bitIndex:0,action:'unlock'}]);
+  server.bits=0b011;assert.equal(state(await requestSnapshot(client,550)).CACHE_AND_CARRY,true);
+});
+test('a single-row removal clears only its bit with a valid CRC chain and no stale writes',async()=>{
+  const {client,server}=fakeSteam({bits:0b011});
+  const res=await removeOne(client,'CACHE_AND_CARRY');
+  assert.equal(res.outcome,'confirmed');
+  assert.equal(server.bits,0b010,'OTHER stays unlocked');
+  assert.equal(server.stale,0,'every write used the CRC Steam returned');
+  assert.ok(!server.writes.some(w=>w.explicit_reset&&!(w.stats||[]).length),'no full wipe for one row');
+  assert.ok(server.writes.length<=2,`removal should not need fallback tiers (sent ${server.writes.length})`);
+});
+test('phantom achievements (bit 0 with a retained unlock date) are primed and cleared without re-unlocking others',async()=>{
+  const {client,server}=fakeSteam({bits:0b010,times:[past,past,past]});
+  assert.deepEqual(removalPrimeTargets({stats:[{stat_id:1,stat_value:0b010}],achievement_blocks:[{achievement_id:1,unlock_time:[past,past,0]}]},[{action:'remove',statId:1,bitIndex:0},{action:'remove',statId:1,bitIndex:1},{action:'remove',statId:1,bitIndex:2}]).map(e=>e.bitIndex),[0]);
+  const res=await removeOne(client,'CACHE_AND_CARRY');
+  assert.equal(server.stale,0);
+  assert.equal(server.bits&0b001,0,'phantom bit ends cleared');
+  assert.equal(server.bits&0b100,0,'THIRD (phantom, not selected) is never re-unlocked by priming');
+  assert.equal(server.bits&0b010,0b010,'OTHER untouched');
+  assert.equal(server.writes[0].explicit_reset,false);
+  assert.deepEqual(server.writes[0].stats.map(s=>[s.stat_id,s.stat_value>>>0]),[[1,0b011]],'first write primes only the selected phantom bit on top of the real value');
+  assert.ok(['confirmed','unknown'].includes(res.outcome));
+});
+})();

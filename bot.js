@@ -53,7 +53,8 @@ const {
   toggleAppsPrivacy,
   uploadRichPresence,
   fetchSteamPointsSummary,
-  fetchTotalCardsEarned
+  fetchTotalCardsEarned,
+  recentRemovalKeys,
 } = require('./lib/steam-protocol');
 const { TARGET, unlockModelMania } = require('./lib/achievement-experiment');
 const { unlockAchievement, prepare, prepareShared, prepareFloat, applyChanges, store } = require('./lib/achievement-writer');
@@ -1393,10 +1394,15 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
             const skipLib=Boolean(st.lastLockedAppId===id&&st.lastAchievementWrite&&Date.now()-st.lastAchievementWrite<300000);
             const syncWithSteamWebIfDisagreed=async protoRes=>{
               if(skipLib||!protoRes||protoRes.diagnostics?.method!=='ClientGetUserStats'||!Array.isArray(protoRes.achievements)||!protoRes.achievements.length)return protoRes;
+              // Logros recién quitados desde el panel: el resumen/página de comunidad de Steam siguen cacheados
+              // y no deben volver a marcarlos como desbloqueados.
+              const suppressed=recentRemovalKeys(readClient,id),isSuppressed=r=>suppressed.has(`${r.statId}:${r.bitIndex}`);
+              const suppressedCount=protoRes.achievements.filter(r=>r.unlocked!==true&&isSuppressed(r)).length;
               const protoUnlocked=protoRes.achievements.filter(a=>a.unlocked===true).length;
               const libUnlocked=protoRes.diagnostics?.librarySummary?.unlocked??null;
+              if(suppressedCount&&libUnlocked!==null&&libUnlocked<=protoUnlocked+suppressedCount){protoRes.libraryPendingRemovals=suppressedCount;return protoRes;}
               if(libUnlocked===protoRes.achievements.length&&protoUnlocked<libUnlocked){
-                for(const r of protoRes.achievements){if(!r.serverControlled){r.unlocked=true;r.removalSupport={...(r.removalSupport||{}),canRemove:true};}}
+                for(const r of protoRes.achievements){if(!r.serverControlled&&!isSuppressed(r)){r.unlocked=true;r.removalSupport={...(r.removalSupport||{}),canRemove:true};}}
                 protoRes.diagnostics.statsUnlocked=protoRes.achievements.filter(a=>a.unlocked===true).length;
                 protoRes.stateConflict=false;protoRes.verified=true;
                 return protoRes;
@@ -1410,7 +1416,7 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
                     const byTitle=new Map(webUnlockedRows.filter(w=>w.name).map(w=>[String(w.name).trim().toLowerCase(),w]));
                     for(const r of protoRes.achievements){
                       const match=(r.apiname&&byApi.get(r.apiname))||(r.name&&byTitle.get(String(r.name).trim().toLowerCase()));
-                      if(match&&!r.serverControlled){
+                      if(match&&!r.serverControlled&&!isSuppressed(r)){
                         r.unlocked=true;
                         if(!r.unlockTimestamp&&match.unlockTimestamp)r.unlockTimestamp=match.unlockTimestamp;
                         if(!r.unlockDate&&match.unlockDate)r.unlockDate=match.unlockDate;
@@ -1462,6 +1468,7 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
             }
             const pendingRemovals=(result.achievements||[]).filter(r=>r.compatibility?.code==='removal_library_pending').length;
             if(pendingRemovals&&!result.stateConflict){result.verified=false;result.message=`${pendingRemovals} achievement${pendingRemovals===1?' is':'s are'} awaiting removal confirmation. The other achievements remain available. Check Steam and refresh after making changes there.`;}
+            if(result.libraryPendingRemovals&&!pendingRemovals&&!result.stateConflict){const n=result.libraryPendingRemovals;result.message=`${n} logro${n===1?'':'s'} quitado${n===1?'':'s'} ya figura${n===1?'':'n'} bloqueado${n===1?'':'s'} en las estadísticas de Steam. El contador del perfil y la página de la comunidad se actualizan con demora (minutos u horas); el panel no lo vuelve a marcar como desbloqueado.`;}
             result.readDurationMs=Date.now()-readStarted;
             result.stateRevision=readingRevision(result);if(!historyUnavailable&&!(requestedMethod==='auto'&&method==='web'&&st.connected))achievementCache.set(key, result);
             console.log(`[Achievements] account=${acc.id} app=${id} source=${result.source || 'none'} verified=${Boolean(result.verified)} durationMs=${result.readDurationMs} webSession=${Boolean(st.webCookies)}`);
@@ -2784,7 +2791,7 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
         if(preview){
           const [snapshot,receipts]=await Promise.all([progressSnapshotRead(client,id),operations.latest(identity,id)]);current();
           const effectiveSelection=selected||buildBulkSelection(snapshot,id,bulkAction,receipts,{filterNames,allowRetoggle});
-          const plan=prepareChanges(snapshot,id,effectiveSelection,receipts,undefined,{bulk,resetCounters,allowRetoggle});cleanOperation(plan);const available=await operations.schema();current();
+          const plan=prepareChanges(snapshot,id,effectiveSelection,receipts,undefined,{bulk,resetCounters,allowRetoggle,resetAllCounters:Boolean(wipeStats||bulkAction==='lock_all')});cleanOperation(plan);const available=await operations.schema();current();
           return json(res,200,{appid:id,...(bulk?{bulk:true,resetCounters}:{}),...(bulkAction?{bulkAction}:{}),selection:plan.selection,effects:plan.effects,progressChanges:plan.progressChanges,revision:plan.revision,canActivate:available,message:available?'Review every unlock, removal and progress change. Compatibility remains provisional until Steam confirms the complete operation.':'Persistent reviewed-operation reservations are not installed. The selection can be reviewed, but cannot be sent yet.'});
         }
         if(!directApply&&(typeof data.revision!=='string'||!/^[a-f0-9]{64}$/.test(data.revision)))throw fail('Review a fresh selection before confirming.');
@@ -2823,7 +2830,7 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
             preloadedSnapshot=snapshot;preloadedReceipts=receipts;
             if(!writeSelection&&bulkAction)writeSelection=buildBulkSelection(snapshot,id,bulkAction,receipts,{filterNames,allowRetoggle,forceLockAll});
             if(directApply){
-              const autoPlan=prepareChanges(snapshot,id,writeSelection,receipts,undefined,{bulk,resetCounters,allowRetoggle,forceFreshTimestamp,forceLockAll});
+              const autoPlan=prepareChanges(snapshot,id,writeSelection,receipts,undefined,{bulk,resetCounters,allowRetoggle,forceFreshTimestamp,forceLockAll,resetAllCounters:Boolean(wipeStats||bulkAction==='lock_all')});
               expectedRevision=autoPlan.revision;
             }
           }
