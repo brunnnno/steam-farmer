@@ -8,7 +8,6 @@ const achCache = new Map();
 let achSortState = { col: 'default', dir: 'asc' };
 let currentAchSet = 'all';
 let dependencyTreeMode = false;
-let currentLeaderboardsList = [], currentLeaderboardId = 101;
 let eventSource = null, sseFailures = 0;
 const observedAchievementChanges=[];
 const seenTimedEvents = new Set();
@@ -34,9 +33,9 @@ const i18n = {
     sessionOverviewTitle: "Resumen de sesión",
     sessionOverviewNote: "Tu sesión de Steam en tiempo real",
     sessionTimeLabel: "Tiempo de sesión",
-    estimatedHoursLabel: "Horas estimadas · Sin verificar",
+    estimatedHoursLabel: "Horas estimadas",
     parallelGamesLabel: "Juegos paralelos",
-    achVerificationLabel: "Estado de Automatizaciones y Cromos",
+    achVerificationLabel: "Estado",
     gameSlotsMaxLabel: "Ranuras de juego · Máximo 32",
     automationsTitle: "Automatizaciones y Tareas",
     gameControlsTitle: "Controles de juegos",
@@ -47,7 +46,6 @@ const i18n = {
     searchPlaceholder: "Buscar juegos de Steam o pegar AppIDs (ej. 730, 440, 570)...",
     achSearchPlaceholder: "Buscar logro...",
     statsSearchPlaceholder: "Buscar estadística...",
-    leaderboardScorePlaceholder: "Puntuación / Tiempo (ms)...",
     unlockAllBtn: "Desbloquear todo",
     lockAllBtn: "Bloquear todo",
     checkMarketableCardsBtn: "Revisar Cromos Vendibles",
@@ -62,15 +60,12 @@ const i18n = {
     dependencyTreeBtn: "Árbol de Progresión (Dependency Tree)",
     achSetAllBtn: "Todos los Logros",
     achSetBaseBtn: "Juego Base (Base Game)",
-    uploadLeaderboardBtn: "Subir Puntuación al Ranking Mundial de Steam",
-    leaderboardRankDefault: "Tu puesto actual: selecciona una tabla de clasificación.",
     startPlatinumBtn: "🤖 Auto-Programar con IA Legal (Sin link)",
     craftBadgeBtn: "Fabricar Insignia (5/5 cromos)",
     showcaseCardBtn: "Tarjeta Showcase",
     samTabAchievements: "Logros",
     samTabStats: "Estadísticas",
     samTabTools: "Tiempos y Herramientas",
-    samTabLeaderboards: "Tablas de Clasificación",
     liveActionNotice: "Acción en vivo: Conecta tu cuenta de Steam para sincronizarla",
     demoBannerEyebrow: "MODO DEMOSTRACIÓN INTERACTIVO",
     demoBannerTitle: "Modo Demostración: Conecta tu cuenta de Steam para aplicar cambios en vivo",
@@ -90,7 +85,7 @@ const i18n = {
     footerCommunity: "Enlaces Comunitarios",
     footerSteamStatus: "Estado de la Red de Steam ↗",
     footerReportIssue: "Reporte de Problemas ↗",
-    landingHeroEyebrow: "AUTONOMOUS STEAM CLOUD CONTROL ROOM · v3.0.0",
+    landingHeroEyebrow: "AUTONOMOUS STEAM CLOUD CONTROL ROOM · v3.1.0",
     landingHeroTitle: "Tu Centro de Control Autónomo para Steam",
     landingHeroLead: "Impulsa tus Horas, Cromos y Logros de Steam en la Nube",
     landingHeroSubtitle: "Farmea cromos 24/7 en la nube sin tener la PC encendida con la regla óptima de 2 horas de ASF, gestiona logros y estadísticas INT/FLOAT por protocolo nativo y programa desbloqueos humanizados con persistencia en PostgreSQL.",
@@ -160,20 +155,9 @@ const i18n = {
     sortRarityRare: "Más raros primero",
     sortPercentageDesc: "Orden de obtención (% más común primero)",
     sortAlpha: "Alfabético (A-Z)",
-    leaderboardSelectLabel: "Tabla de clasificación:",
-    refreshLeaderboardsBtn: "Actualizar Top 10",
-    lbMethodKeepBest: "Conservar mejor puntuación",
-    lbMethodForceUpdate: "Forzar actualización",
-    lbColRank: "PUESTO",
-    lbColPlayer: "JUGADOR",
-    lbColScore: "PUNTUACIÓN / TIEMPO",
-    noLeaderboardScores: "No se encontraron puntuaciones oficiales en las tablas de Steam para este juego.",
     deckVerified: "🟢 Verificado",
     deckPlayable: "🟡 Jugable",
     deckUnsupported: "⚪ No compatible",
-    lbScopeGlobal: "Top Global",
-    lbScopeFriends: "Mis Amigos",
-    lbScopeAroundMe: "Cerca de Mí",
     stealthFarmingOnBtn: "👻 Modo Oculto: Activado",
     stealthFarmingOffBtn: "👻 Modo Oculto: Desactivado",
     claimFree32PackBtn: "🎁 Reclamar Pack de 32 Juegos Gratis",
@@ -245,9 +229,9 @@ const i18n = {
     sessionOverviewTitle: "Session overview",
     sessionOverviewNote: "Your current Steam session",
     sessionTimeLabel: "Session time",
-    estimatedHoursLabel: "Estimated hours · Unverified",
+    estimatedHoursLabel: "Estimated hours",
     parallelGamesLabel: "Parallel games",
-    achVerificationLabel: "Automations & Cards Status",
+    achVerificationLabel: "Status",
     gameSlotsMaxLabel: "Game slots · Maximum 32",
     automationsTitle: "Active Automations & Tasks",
     gameControlsTitle: "Game controls",
@@ -258,7 +242,6 @@ const i18n = {
     searchPlaceholder: "Search Steam games or paste AppIDs (e.g. 730, 440, 570)...",
     achSearchPlaceholder: "Search achievement...",
     statsSearchPlaceholder: "Search statistic...",
-    leaderboardScorePlaceholder: "Score / Time (ms)...",
     unlockAllBtn: "Unlock all",
     lockAllBtn: "Lock all",
     checkMarketableCardsBtn: "Check Marketable Cards",
@@ -273,15 +256,12 @@ const i18n = {
     dependencyTreeBtn: "Progression Tree (Dependency Tree)",
     achSetAllBtn: "All Achievements",
     achSetBaseBtn: "Base Game",
-    uploadLeaderboardBtn: "Upload Score to Steam World Leaderboard",
-    leaderboardRankDefault: "Your current rank: select a leaderboard.",
     startPlatinumBtn: "Realistic Platinum Mode",
     craftBadgeBtn: "Craft Badge (5/5 sets)",
     showcaseCardBtn: "Showcase Card",
     samTabAchievements: "Achievements",
     samTabStats: "Statistics",
     samTabTools: "Timed, Timings & Tools",
-    samTabLeaderboards: "Leaderboards",
     liveActionNotice: "Live action: Connect your Steam account to synchronize it",
     demoBannerEyebrow: "INTERACTIVE SHOWCASE · GUEST DEMO MODE",
     demoBannerTitle: "Demo Mode: Connect your Steam account to apply changes live",
@@ -301,7 +281,7 @@ const i18n = {
     footerCommunity: "Community Links",
     footerSteamStatus: "Steam Network Status ↗",
     footerReportIssue: "Report an Issue ↗",
-    landingHeroEyebrow: "AUTONOMOUS STEAM CLOUD CONTROL ROOM · v3.0.0",
+    landingHeroEyebrow: "AUTONOMOUS STEAM CLOUD CONTROL ROOM · v3.1.0",
     landingHeroTitle: "Autonomous Steam Cloud Control Room",
     landingHeroLead: "Start Boosting Your Steam Hours, Cards & Achievements in the Cloud",
     landingHeroSubtitle: "Farm trading cards 24/7 in the cloud without keeping your PC on using ASF's optimal 2-hour rule, manage achievements and INT/FLOAT stats via native Steam protocol, and schedule humanized Box-Muller unlocks with PostgreSQL persistence.",
@@ -371,20 +351,9 @@ const i18n = {
     sortRarityRare: "Rarest first",
     sortPercentageDesc: "Obtainment order (highest % first)",
     sortAlpha: "Alphabetical (A-Z)",
-    leaderboardSelectLabel: "Leaderboard:",
-    refreshLeaderboardsBtn: "Refresh Top 10",
-    lbMethodKeepBest: "Keep Best",
-    lbMethodForceUpdate: "Force Update",
-    lbColRank: "RANK",
-    lbColPlayer: "PLAYER",
-    lbColScore: "SCORE / TIME",
-    noLeaderboardScores: "No official Steam leaderboard scores found for this game.",
     deckVerified: "🟢 Deck Verified",
     deckPlayable: "🟡 Deck Playable",
     deckUnsupported: "⚪ Deck Unsupported",
-    lbScopeGlobal: "Top Global",
-    lbScopeFriends: "My Friends",
-    lbScopeAroundMe: "Around Me",
     stealthFarmingOnBtn: "👻 Stealth Farming: ON",
     stealthFarmingOffBtn: "👻 Stealth Farming: OFF",
     claimFree32PackBtn: "🎁 Claim 32 Free Games Pack",
@@ -443,6 +412,7 @@ const i18n = {
     patchWorkshopHex21Btn: "Patch 0x21 Byte (Workshop)"
   }
 };
+const L = (es, en) => (currentLang === 'es' ? es : en);
 function t(key) {
   return (i18n[currentLang] && i18n[currentLang][key]) || i18n.en[key] || key;
 }
@@ -1056,7 +1026,7 @@ function renderAutomationsPanel(account) {
           : job.pausedManually
             ? 'Paused manually'
             : job.spacing === 'platinum' && job.summaryTextEs
-              ? `${job.summaryTextEs} · ${job.inActiveSessionWindow ? '🟢 Sesión activa' : '🌙 Pausa humana (10–20h)'}`
+              ? `${L(job.summaryTextEs, job.summaryTextEn || job.summaryTextEs)} · ${job.inActiveSessionWindow ? L('🟢 Sesión activa', '🟢 Active session') : L('🌙 Descanso (10–20 h)', '🌙 Resting (10–20 h)')}`
               : job.nextRunAt
                 ? `Next achievement at ${new Date(job.nextRunAt).toLocaleTimeString('en-US')}`
                 : 'Pending';
@@ -1350,7 +1320,6 @@ function applyLanguage(lang) {
   if ($("searchInput")) $("searchInput").placeholder = t("searchPlaceholder");
   if ($("achSearchInput")) $("achSearchInput").placeholder = t("achSearchPlaceholder");
   if ($("statsSearchInput")) $("statsSearchInput").placeholder = t("statsSearchPlaceholder");
-  if ($("leaderboardScoreInput")) $("leaderboardScoreInput").placeholder = t("leaderboardScorePlaceholder");
   if ($("libraryEyebrow")) $("libraryEyebrow").textContent = t(active ? "libraryEyebrowAuth" : "libraryEyebrowGuest");
   updateUtilityButtonsI18n();
   updateLocalBridgeBadge();
@@ -1770,11 +1739,9 @@ function switchSamTab(tab='achievements'){
   if($('tabAchievementsBtn'))$('tabAchievementsBtn').classList.toggle('active',tab==='achievements');
   if($('tabStatsBtn'))$('tabStatsBtn').classList.toggle('active',tab==='stats');
   if($('tabToolsBtn'))$('tabToolsBtn').classList.toggle('active',tab==='tools');
-  if($('tabLeaderboardsBtn'))$('tabLeaderboardsBtn').classList.toggle('active',tab==='leaderboards');
   if($('achMainPanel'))$('achMainPanel').hidden=tab!=='achievements';
   if($('achStatsPanel'))$('achStatsPanel').hidden=tab!=='stats';
   if($('achToolsPanel'))$('achToolsPanel').hidden=tab!=='tools';
-  if($('achLeaderboardsPanel'))$('achLeaderboardsPanel').hidden=tab!=='leaderboards';
   if(tab==='stats'){
     if(!currentStatsList.length&&currentAchAppId&&(active?.connected||!activeAccountId))loadGameStats();
     else renderStatsModal();
@@ -1785,9 +1752,6 @@ function switchSamTab(tab='achievements'){
     refreshTimedStatus();
     refreshAchievementAnalytics();
     if(typeof window.testUI==='undefined'&&typeof previewModalSchedule==='function')previewModalSchedule();
-  }
-  if(tab==='leaderboards'&&currentAchAppId){
-    loadGameLeaderboards();
   }
 }
 
@@ -2543,122 +2507,6 @@ async function confirmChangeSelection(preview,{id,account,serial,version,bulk=fa
 }
 
 
-async function loadGameLeaderboards() {
-  if (!currentAchAppId) return;
-  const id = currentAchAppId, account = currentAccKey();
-  try {
-    const data = await api(`/api/leaderboards?accountId=${encodeURIComponent(account)}&appid=${id}`);
-    currentLeaderboardsList = Array.isArray(data.leaderboards) ? data.leaderboards : [];
-    const sel = $('leaderboardSelect');
-    if (sel) {
-      sel.replaceChildren();
-      for (const b of currentLeaderboardsList) {
-        const opt = element('option', `${b.name} (${b.entryCount || 0} entries)`);
-        opt.value = String(b.id);
-        sel.append(opt);
-      }
-      if (currentLeaderboardsList.length) {
-        currentLeaderboardId = Number(currentLeaderboardsList[0].id) || 101;
-        sel.value = String(currentLeaderboardId);
-      }
-    }
-    await loadLeaderboardEntries(currentLeaderboardId);
-  } catch (e) {
-    if ($('leaderboardUserRankCard')) $('leaderboardUserRankCard').textContent = e.message;
-  }
-}
-
-async function loadLeaderboardEntries(leaderboardId = currentLeaderboardId) {
-  if (!currentAchAppId) return;
-  currentLeaderboardId = Number(leaderboardId) || 101;
-  const id = currentAchAppId, account = currentAccKey();
-  const scope = Number($('leaderboardScopeSelect')?.value ?? 0) || 0;
-  try {
-    const data = await api(`/api/leaderboards/entries?accountId=${encodeURIComponent(account)}&appid=${id}&leaderboardId=${currentLeaderboardId}&dataRequest=${scope}`);
-    const rankCard = $('leaderboardUserRankCard');
-    if (rankCard) {
-      if (data.userEntry) {
-        rankCard.textContent = currentLang === 'es'
-          ? `Tu puesto actual: #${data.userEntry.rank} Mundial · ${data.userEntry.personaName} · Puntuación: ${data.userEntry.score}`
-          : `Your current rank: #${data.userEntry.rank} Mundial (World) · ${data.userEntry.personaName} · Score: ${data.userEntry.score}`;
-      } else {
-        rankCard.textContent = currentLang === 'es'
-          ? 'Tu puesto actual: Sin clasificar en este tablero. Sube una puntuación para entrar al Ranking Mundial.'
-          : 'Your current rank: Unranked on this board. Upload a score to enter the World Leaderboard.';
-      }
-    }
-    const tbody = $('leaderboardTopTableBody');
-    if (tbody) {
-      tbody.replaceChildren();
-      if (!Array.isArray(data.topEntries) || !data.topEntries.length) {
-        const emptyTr = element('tr');
-        const emptyTd = element('td', t('noLeaderboardScores'));
-        emptyTd.colSpan = 3;
-        emptyTd.style.textAlign = 'center';
-        emptyTd.style.padding = '18px';
-        emptyTd.style.color = 'var(--text-muted)';
-        emptyTr.append(emptyTd);
-        tbody.append(emptyTr);
-      }
-      for (const entry of data.topEntries || []) {
-        const tr = element('tr', undefined, 'ach-item');
-        const tdRank = element('td', `#${entry.rank}`);
-        tdRank.style.fontWeight = '700';
-        const tdPlayer = element('td');
-        const pWrap = element('div');
-        pWrap.style.display = 'flex';
-        pWrap.style.alignItems = 'center';
-        pWrap.style.gap = '8px';
-        if (entry.avatarUrl) {
-          const av = image(entry.avatarUrl);
-          av.style.width = '24px';
-          av.style.height = '24px';
-          av.style.borderRadius = '4px';
-          pWrap.append(av);
-        }
-        pWrap.append(element('strong', entry.personaName));
-        tdPlayer.append(pWrap);
-        const tdScore = element('td', String(entry.score));
-        tdScore.style.fontVariantNumeric = 'tabular-nums';
-        tr.append(tdRank, tdPlayer, tdScore);
-        tbody.append(tr);
-      }
-    }
-  } catch (e) {
-    if ($('leaderboardUserRankCard')) $('leaderboardUserRankCard').textContent = e.message;
-  }
-}
-
-async function submitLeaderboardScore() {
-  if (!activeAccountId) {
-    notice(t('liveActionNotice'));
-    openAddAccModal();
-    return;
-  }
-  if (!currentAchAppId) return;
-  const rawScore = Number($('leaderboardScoreInput')?.value);
-  if (!Number.isFinite(rawScore)) {
-    notice('Enter a valid numeric score or time.');
-    return;
-  }
-  const scoreMethod = $('leaderboardMethodSelect')?.value || 'keep_best';
-  const stealth = Boolean($('stealthModeToggle')?.checked);
-  try {
-    const res = await api('/api/leaderboards/upload', {
-      accountId: activeAccountId,
-      appid: currentAchAppId,
-      leaderboardId: currentLeaderboardId,
-      score: Math.trunc(rawScore),
-      scoreMethod,
-      stealth
-    });
-    notice(res.message || 'Leaderboard score uploaded to Steam.');
-    await loadLeaderboardEntries(currentLeaderboardId);
-  } catch (e) {
-    notice(e.message);
-  }
-}
-
 /* SamRewritten Statistics Editor */
 async function loadGameStats(){
   if(!currentAchAppId)return;
@@ -3273,7 +3121,7 @@ async function refreshTimedStatus(){
       ?(st.pausedByCollision
         ?`Paused (playing on PC): ${st.completedCount}/${st.totalCount} completed · Will auto-resume with shifted timings when you close the game.`
         :st.spacing==='platinum'&&st.summaryTextEs
-          ?`${st.summaryTextEs} · ${st.completedCount}/${st.totalCount} completados · ${st.inActiveSessionWindow?'🟢 Sesión activa (sumando horas en Steam)':'🌙 Pausa de descanso humano (10–20h)'}`
+          ?`${L(st.summaryTextEs, st.summaryTextEn || st.summaryTextEs)} · ${st.completedCount}/${st.totalCount} ${L('completados', 'completed')} · ${st.inActiveSessionWindow?L('🟢 Sesión activa', '🟢 Active session'):L('🌙 Descanso (10–20 h)', '🌙 Resting (10–20 h)')}`
           :`Active schedule (${st.spacing||'even'}): ${st.completedCount}/${st.totalCount} completed (${st.failedCount||0} failed) · Next run: ${st.nextRunAt?new Date(st.nextRunAt).toLocaleTimeString('en-US'):'pending'}`)
       :'No active timed schedule for this game.';
   }catch{}
@@ -3313,7 +3161,7 @@ async function undoLastAchievementChange(){
 async function copyUserTimings(previewOnly=false){
   if(!currentAchAppId)return;
   const source=($('copyTimingsSourceInput')?.value||'').trim();
-  if(!source)return notice('Pegá el link de un perfil de SteamHunters, SteamCommunity o su SteamID64 (o tocá Auto-Programar con IA Legal abajo).');
+  if(!source)return notice('Pegá el link del perfil o el SteamID64 del jugador a copiar.');
   if(!activeAccountId||!isAuthorizedAccount(active)){
     notice(t('liveActionNotice'));
     openAddAccModal();
@@ -3340,6 +3188,7 @@ async function copyUserTimings(previewOnly=false){
         realisticDonor:true,
         skipDateSpecific,
         includeAlreadyUnlocked,
+        maxPerDay:Number($('modalMaxPerDaySelect')?.value||0)||0,
         ...(customPlaytimeHours?{customPlaytimeHours}:{}),
         percentages:buildCurrentPercentagesMap(),
         ...(previewOnly?{action:'preview'}:{})
@@ -3423,6 +3272,7 @@ async function startTimedModifications(overrideOptions={}){
       pacingMode:overrideOptions.pacingMode||selectedPlatinumPace,
       ...(typeof overrideOptions.skipDateSpecific==='boolean'?{skipDateSpecific:overrideOptions.skipDateSpecific}:{}),
       maxItems:Number(overrideOptions.maxItems??$('timedMaxItemsSelect')?.value??0)||0,
+      maxPerDay:Number($('modalMaxPerDaySelect')?.value||0)||0,
       ...(mode==='selected'?{selection:[...achievementSelection.values()]}:{bulkAction:mode})
     };
     if(spacing==='platinum'&&mode==='unlock_all'&&!payload.maxItems){
@@ -3549,11 +3399,7 @@ $('clearAchievementSelection').addEventListener('click',()=>{clearAchievementSel
 if($('tabAchievementsBtn'))$('tabAchievementsBtn').addEventListener('click',()=>switchSamTab('achievements'));
 if($('tabStatsBtn'))$('tabStatsBtn').addEventListener('click',()=>switchSamTab('stats'));
 if($('tabToolsBtn'))$('tabToolsBtn').addEventListener('click',()=>switchSamTab('tools'));
-if($('tabLeaderboardsBtn'))$('tabLeaderboardsBtn').addEventListener('click',()=>switchSamTab('leaderboards'));
 if($('btnDependencyTreeFilter'))$('btnDependencyTreeFilter').addEventListener('click',()=>toggleDependencyTreeMode());
-if($('leaderboardSelect'))$('leaderboardSelect').addEventListener('change',e=>loadLeaderboardEntries(Number(e.target.value)));
-if($('leaderboardScopeSelect'))$('leaderboardScopeSelect').addEventListener('change',()=>loadLeaderboardEntries(currentLeaderboardId));
-if($('refreshLeaderboardsBtn'))$('refreshLeaderboardsBtn').addEventListener('click',()=>loadLeaderboardEntries(currentLeaderboardId));
 if($('btnDonorSchemaExplorer'))$('btnDonorSchemaExplorer').addEventListener('click',()=>exploreDonorSchema());
 if($('platinumPaceSteamHuntersBtn'))$('platinumPaceSteamHuntersBtn').addEventListener('click',()=>setPlatinumPacingMode('steamhunters'));
 if($('platinumPaceSprintBtn'))$('platinumPaceSprintBtn').addEventListener('click',()=>setPlatinumPacingMode('campaign_session'));
@@ -3774,7 +3620,6 @@ if($('claimFree32PackBtn'))$('claimFree32PackBtn').addEventListener('click',()=>
 if($('btnLandingClaimFreePack'))$('btnLandingClaimFreePack').addEventListener('click',()=>claimFree32Pack());
 if($('stealthPrivacyBtn'))$('stealthPrivacyBtn').addEventListener('click',()=>toggleStealthPrivacy());
 if($('loyaltySummaryBadge'))$('loyaltySummaryBadge').addEventListener('click',()=>refreshLoyaltySummary());
-if($('uploadLeaderboardScoreBtn'))$('uploadLeaderboardScoreBtn').addEventListener('click',()=>submitLeaderboardScore());
 if($('undoLastOperationBtn'))$('undoLastOperationBtn').addEventListener('click',()=>undoLastAchievementChange());
 if($('statsSearchInput'))$('statsSearchInput').addEventListener('input',()=>renderStatsModal());
 if($('hideProtectedStats'))$('hideProtectedStats').addEventListener('change',()=>renderStatsModal());
@@ -4281,7 +4126,7 @@ $('searchInput').addEventListener('keydown',event=>{
 });
 $('pinInput').addEventListener('keydown',event=>{if(event.key==='Enter')unlock();});
 document.addEventListener('click',event=>{if(!$('searchResults').contains(event.target)&&event.target!==$('searchInput'))$('searchResults').style.display='none';});
-setInterval(()=>{if(document.hidden||!active)return;const start=active?.sessionStartTime, count=active?.runningGames?.length||0;const seconds=start&&active.isFarming?Math.max(0,Math.floor((Date.now()-start)/1000)):0;$('timerVal').textContent=`${Math.floor(seconds/3600)}h ${Math.floor(seconds%3600/60)}m ${seconds%60}s`;$('hoursVal').textContent=(seconds/3600*count).toFixed(1)+' estimated hrs';},1000);
+setInterval(()=>{if(document.hidden||!active)return;const start=active?.sessionStartTime, count=active?.runningGames?.length||0;const seconds=start&&active.isFarming?Math.max(0,Math.floor((Date.now()-start)/1000)):0;$('timerVal').textContent=`${Math.floor(seconds/3600)}h ${Math.floor(seconds%3600/60)}m ${seconds%60}s`;$('hoursVal').textContent=(seconds/3600*count).toFixed(1)+' h';},1000);
 document.addEventListener('keydown',event=>{
   if(event.key==='Escape'){
     if($('achModal')?.style.display==='flex')closeAchModal();
@@ -4526,13 +4371,13 @@ function renderHeroCarousel(account) {
       'p',
       timedJob
         ? `Desbloqueando logros solos en orden de obtención · Próximo: ${timedJob.nextItem?.name || 'en cola'} (${timedJob.nextRunAt ? new Date(timedJob.nextRunAt).toLocaleTimeString('en-US') : 'pronto'})`
-        : 'Abrí sus logros ordenados por % de obtención o activá el programador automático con curva real de SteamHunters.',
+        : L('Mirá sus logros o programalos.', 'View its achievements or schedule them.'),
       'hero-slide-sub'
     );
 
     const actions = element('div', undefined, 'hero-slide-actions');
-    const achBtn = button('🏆 Logros (Orden de Obtención)', () => openAchModal(numId, title, false, account.connected ? 'auto' : 'web', 'achievements'), 'btn-main sam-quick-btn');
-    const schedBtn = button('⏱️ Programar Logros (SteamHunters)', () => openSchedulerForGame(numId), 'btn-action-sm sam-quick-btn');
+    const achBtn = button(L('🏆 Logros', '🏆 Achievements'), () => openAchModal(numId, title, false, account.connected ? 'auto' : 'web', 'achievements'), 'btn-main sam-quick-btn');
+    const schedBtn = button(L('⏱️ Programar', '⏱️ Schedule'), () => openSchedulerForGame(numId), 'btn-action-sm sam-quick-btn');
     actions.append(achBtn, schedBtn);
 
     const floatPreview = element('div', undefined, 'hero-slide-floating-card');
@@ -4648,7 +4493,7 @@ function renderScheduledAchievementsPanel(account) {
     );
     const isPaused = job.pausedManually || job.pausedByCollision;
     const inSession = Boolean(job.inActiveSessionWindow);
-    const pauseLabels = { offline: '📡 Esperando conexión con Steam', collision: '⏸️ Pausa por juego en PC', manual: '⏸️ En pausa' };
+    const pauseLabels = { offline: L('📡 Esperando conexión con Steam', '📡 Waiting for Steam'), collision: L('⏸️ Pausa por juego en PC', '⏸️ Paused: playing on PC'), manual: L('⏸️ En pausa', '⏸️ Paused'), errors: L('⚠️ Pausado por errores', '⚠️ Paused by errors') };
     const statePill = element(
       'span',
       isPaused
@@ -4666,17 +4511,17 @@ function renderScheduledAchievementsPanel(account) {
     barBg.append(barFill);
 
     const sessionBanner = element('div', undefined, 'sched-session-window-banner ' + (inSession ? 'in-session' : 'resting'));
-    const plannedHrs = job.plannedPlaytimeHours ? ` · 🎮 Playtime total planificado: ~${job.plannedPlaytimeHours} h` : '';
+    const plannedHrs = job.plannedPlaytimeHours ? ` · 🎮 ~${Math.round(job.plannedPlaytimeHours)} h` : '';
+    const clock = iso => new Date(iso).toLocaleTimeString(currentLang === 'es' ? 'es-UY' : 'en-US', { hour: '2-digit', minute: '2-digit', hour12: false });
     if (inSession) {
-      const endStr = job.currentSessionEndAt ? new Date(job.currentSessionEndAt).toLocaleTimeString('es-UY', { hour: '2-digit', minute: '2-digit', hour12: false }) : '';
-      const afkNote = account.inAfkWindow ? ` · ☕ En micro-pausa AFK (Ausente)` : '';
-      sessionBanner.textContent = `🟢 Juego abierto ahora en Steam${endStr ? ` (cierra automáticamente a las ${endStr} hs tras el Cooldown post-logro)` : ''}${plannedHrs}${afkNote}`;
+      const endStr = job.currentSessionEndAt ? clock(job.currentSessionEndAt) : '';
+      const afkNote = account.inAfkWindow ? ` · ☕ AFK` : '';
+      sessionBanner.textContent = `🟢 ${L('Jugando ahora', 'Playing now')}${endStr ? ` · ${L('cierra', 'closes')} ${endStr}` : ''}${plannedHrs}${afkNote}`;
     } else {
       const nextStartMs = job.nextSessionStartAt ? Date.parse(job.nextSessionStartAt) : NaN;
-      const nextEndStr = job.nextSessionEndAt ? new Date(job.nextSessionEndAt).toLocaleTimeString('es-UY', { hour: '2-digit', minute: '2-digit', hour12: false }) : '';
-      const startLabel = Number.isFinite(nextStartMs) ? formatHumanScheduleDate(job.nextSessionStartAt, Math.max(0, nextStartMs - Date.now())) : 'próximo turno';
-      const cardInterleaveNote = account.cardFarming ? ` · 🃏 Farmeando cromos en otros juegos durante este descanso` : '';
-      sessionBanner.textContent = `🌙 Juego cerrado en Steam para no inflar horas · Próxima sesión activa: abre ${startLabel}${nextEndStr ? ` → cierra ${nextEndStr} hs` : ''}${plannedHrs}${cardInterleaveNote}`;
+      const startLabel = Number.isFinite(nextStartMs) ? formatHumanScheduleDate(job.nextSessionStartAt, Math.max(0, nextStartMs - Date.now())) : L('próximo turno', 'next turn');
+      const cardInterleaveNote = account.cardFarming ? ` · 🃏 ${L('cromos en otros juegos', 'cards on other games')}` : '';
+      sessionBanner.textContent = `🌙 ${L('En descanso', 'Resting')} · ${L('abre', 'opens')} ${startLabel}${plannedHrs}${cardInterleaveNote}`;
     }
 
     const nextInfo = element('div', undefined, 'sched-job-next');
@@ -4714,7 +4559,14 @@ function renderScheduledAchievementsPanel(account) {
       const t = new Date(job.quietDeferral.until).toLocaleTimeString('es-UY', { hour: '2-digit', minute: '2-digit', hour12: false });
       healthWrap.append(element('span', `🌙 Respetando tu horario de descanso (hasta las ${t})`, 'sched-health-chip'));
     }
-    if (job.failedCount > 0) healthWrap.append(element('span', `⚠️ ${job.failedCount} fallido${job.failedCount === 1 ? '' : 's'}`, 'sched-health-chip warn'));
+    if (job.failedCount > 0) healthWrap.append(element('span', `⚠️ ${job.failedCount} ${L(job.failedCount === 1 ? 'fallido' : 'fallidos', 'failed')}`, 'sched-health-chip warn'));
+    if (job.maxPerDay) healthWrap.append(element('span', `📅 ${L('Máx.', 'Max')} ${job.maxPerDay}/${L('día', 'day')}`, 'sched-health-chip'));
+    if (job.capDeferral?.until && Date.parse(job.capDeferral.until) > Date.now()) {
+      const t = new Date(job.capDeferral.until).toLocaleTimeString(currentLang === 'es' ? 'es-UY' : 'en-US', { hour: '2-digit', minute: '2-digit', hour12: false });
+      healthWrap.append(element('span', L(`⏳ Tope diario: sigue a las ${t}`, `⏳ Daily limit: resumes at ${t}`), 'sched-health-chip'));
+    }
+    if (job.skippedCount) healthWrap.append(element('span', `⏭️ ${job.skippedCount} ${L(job.skippedCount === 1 ? 'salteado' : 'salteados', 'skipped')}`, 'sched-health-chip'));
+    if (job.pauseReason === 'errors') healthWrap.append(element('span', L('Varios fallos seguidos: revisá y reanudá', 'Several failures in a row: check and resume'), 'sched-health-chip warn'));
     const upcomingWrap = element('div', undefined, 'sched-upcoming-chips');
     if (Array.isArray(job.upcomingQueue) && job.upcomingQueue.length > 0) {
       job.upcomingQueue.slice(0, 5).forEach((q, idx) => {
@@ -4785,6 +4637,39 @@ function renderScheduledAchievementsPanel(account) {
     card.append(head, barBg, sessionBanner, nextInfo);
     if (healthWrap.childNodes.length) card.append(healthWrap);
     if (upcomingWrap.childNodes.length) card.append(upcomingWrap);
+    if (Array.isArray(job.upcomingQueue) && job.upcomingQueue.length > 1) {
+      const manage = element('details', undefined, 'sched-fold sched-queue-manage');
+      const manageKey = `${account.id}:${job.appid}`;
+      manage.open = queueManagerOpen.has(manageKey);
+      manage.addEventListener('toggle', () => { if (manage.open) queueManagerOpen.add(manageKey); else queueManagerOpen.delete(manageKey); });
+      manage.append(element('summary', L('Gestionar cola', 'Manage queue')));
+      const rows = element('div', undefined, 'sched-queue-rows');
+      const act = async (action, apiname) => {
+        try { const r = await api('/api/achievement/timed', { accountId: account.id, appid: job.appid, action, apiname }); if (r?.message) notice(r.message); await loadStatus(); }
+        catch (e) { notice(e.message); }
+      };
+      job.upcomingQueue.slice(0, 12).forEach((q, idx) => {
+        const row = element('div', undefined, 'sched-queue-row');
+        row.append(
+          element('span', `#${job.completedCount + idx + 1}`, 'sched-step-num'),
+          element('span', q.name, 'sched-queue-name'),
+          element('span', q.runAt ? formatHumanScheduleDate(q.runAt, Math.max(0, Date.parse(q.runAt) - Date.now())) : '', 'sched-step-time')
+        );
+        const tools = element('span', undefined, 'sched-queue-tools');
+        const skip = button('⏭️', () => act('skip_item', q.apiname), 'btn-action-sm sam-quick-btn');
+        skip.title = L('Saltar este logro', 'Skip this achievement');
+        tools.append(skip);
+        if (idx < job.upcomingQueue.length - 1 || job.totalCount - job.completedCount > job.upcomingQueue.length) {
+          const end = button('⤵️', () => act('move_item_end', q.apiname), 'btn-action-sm sam-quick-btn');
+          end.title = L('Mover al final de la cola', 'Move to the end of the queue');
+          tools.append(end);
+        }
+        row.append(tools);
+        rows.append(row);
+      });
+      manage.append(rows);
+      card.append(manage);
+    }
     card.append(actionsRow);
     activeBox.append(card);
   }
@@ -4827,112 +4712,116 @@ function updateSchedBannerForApp(appid) {
   }
 }
 
+// Qué tarjetas tienen abierta la gestión de cola (la tarjeta se redibuja en cada actualización).
+const queueManagerOpen = new Set();
 function formatHumanScheduleDate(isoStr, offsetMs) {
   if (!isoStr) return '';
   const d = new Date(isoStr);
   const days = Math.round((offsetMs || 0) / (24 * 3600000));
-  const timePart = d.toLocaleTimeString('es-UY', { hour: '2-digit', minute: '2-digit', hour12: false }) + ' hs';
-  if (days < 1) {
-    return `Hoy · ${timePart}`;
-  }
-  if (days === 1) {
-    return `Mañana · ${timePart}`;
-  }
-  const datePart = d.toLocaleDateString('es-UY', { weekday: 'short', day: 'numeric', month: 'short' });
+  const es = currentLang === 'es';
+  const locale = es ? 'es-UY' : 'en-US';
+  const timePart = d.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', hour12: false }) + (es ? ' hs' : '');
+  if (days < 1) return `${L('Hoy', 'Today')} · ${timePart}`;
+  if (days === 1) return `${L('Mañana', 'Tomorrow')} · ${timePart}`;
+  const datePart = d.toLocaleDateString(locale, { weekday: 'short', day: 'numeric', month: 'short' });
   return `${datePart} (+${days}d) · ${timePart}`;
 }
 
 function renderSchedulePreviewBox(res, box, isDonor = false) {
   if (!box || !res) return;
   box.replaceChildren();
-  if (res.planId) {
-    const until = res.planExpiresAt ? new Date(res.planExpiresAt).toLocaleTimeString('es-UY', { hour: '2-digit', minute: '2-digit', hour12: false }) : '';
-    box.append(element('div', `🔒 Plan sellado: si lo iniciás antes de las ${until} se ejecuta exactamente este cronograma (mismo orden y mismos intervalos).`, 'sched-sealed-note'));
-  }
+  const fmtClock = iso => (iso ? new Date(iso).toLocaleTimeString(currentLang === 'es' ? 'es-UY' : 'en-US', { hour: '2-digit', minute: '2-digit', hour12: false }) : '');
   const estDays = Number(res.estimatedDays || 1);
-  const estMonths = Number(res.estimatedMonths || (estDays / 30).toFixed(1));
-  const spanText = estDays >= 45
-    ? `~${estMonths} meses (${estDays} días)`
-    : estDays > 1
-      ? `~${estDays} días`
-      : 'sesión de hoy';
-  const summary = element('div', undefined, 'sched-preview-summary');
-  if (res.summaryTextEs) {
-    summary.textContent = res.summaryTextEs;
-  } else {
-    const donorTag = isDonor && res.donorSteamId ? `🧬 Perfil clonado (${res.donorSteamId}) · ` : '📊 ';
-    summary.textContent = `${donorTag}${res.alreadyUnlockedCount ?? 0}/${res.totalGameAchievements ?? res.scheduledCount ?? 0} ya desbloqueados · ${res.scheduledCount ?? (res.queue?.length || 0)} logros en orden real a lo largo de ${spanText} (horario circadiano humano).`;
-  }
-  box.append(summary);
+  const months = Number(res.estimatedMonths || estDays / 30).toFixed(1);
+  const spanText = estDays >= 45 ? L(`~${months} meses`, `~${months} months`) : estDays > 1 ? L(`~${estDays} días`, `~${estDays} days`) : L('Hoy', 'Today');
+  const total = res.scheduledCount ?? res.queue?.length ?? 0;
 
-  if (res.preFlightAudit && typeof res.preFlightAudit === "object") {
+  const head = element('div', undefined, 'sched-preview-head');
+  head.append(element('strong', isDonor && res.donorSteamId ? L(`🧬 Copia de ${res.donorSteamId}`, `🧬 Copy of ${res.donorSteamId}`) : L('Plan de desbloqueo', 'Unlock plan')));
+  if (res.planId) {
+    const lock = element('span', `🔒 ${L('Fijado hasta', 'Locked until')} ${fmtClock(res.planExpiresAt)}`, 'sched-sealed-chip');
+    lock.title = L('Si programás antes de esa hora se ejecuta exactamente este plan.', 'If you schedule before then, exactly this plan runs.');
+    head.append(lock);
+  }
+  box.append(head);
+
+  const kpis = element('div', undefined, 'sched-kpis');
+  if (res.summaryTextEs) kpis.title = L(res.summaryTextEs, res.summaryTextEn || res.summaryTextEs);
+  const tile = (value, label) => { const t = element('div', undefined, 'sched-kpi'); t.append(element('strong', String(value)), element('small', label)); return t; };
+  kpis.append(tile(total, L('logros', 'achievements')), tile(spanText, L('duración', 'duration')));
+  if (Number(res.plannedPlaytimeHours) > 0) kpis.append(tile(`~${Math.round(res.plannedPlaytimeHours)} h`, 'playtime'));
+  if (res.preFlightAudit && typeof res.preFlightAudit === 'object') kpis.append(tile(`${res.preFlightAudit.score}/100`, L('chequeo', 'check')));
+  box.append(kpis);
+
+  if (res.preFlightAudit && Array.isArray(res.preFlightAudit.checks) && res.preFlightAudit.checks.length) {
     const audit = res.preFlightAudit;
-    const pfBox = element("div", undefined, "sched-preflight-box " + (audit.safe ? "safe" : "warn"));
-    const pfHead = element("div", undefined, "sched-preflight-header");
-    pfHead.append(
-      element("strong", `🛡️ Auditoría Pre-Vuelo Anti-Flag: ${audit.score}/100`),
-      element("span", `Grado ${audit.grade}`, "sched-preflight-grade " + (audit.safe ? "safe" : "warn"))
-    );
-    pfBox.append(pfHead);
-    if (res.warmupReasonEs) {
-      pfBox.append(element("div", res.warmupReasonEs, "sched-warmup-note"));
+    const det = element('details', undefined, 'sched-fold ' + (audit.safe ? 'ok' : 'warn'));
+    det.append(element('summary', `${audit.safe ? '✅' : '⚠️'} ${L('Chequeo previo', 'Pre-flight check')} · ${L('grado', 'grade')} ${audit.grade}`));
+    const list = element('div', undefined, 'sched-preflight-checks');
+    if (res.warmupReasonEs) list.append(element('span', `🔥 ${res.warmupReasonEs}`, 'sched-preflight-chip'));
+    for (const ch of audit.checks) {
+      const chip = element('span', undefined, 'sched-preflight-chip ' + (ch.ok ? 'ok' : 'warn'));
+      chip.append(element('span', ch.ok ? '✅' : '⚠️'), element('strong', ch.labelEs), element('small', ch.detailEs));
+      list.append(chip);
     }
-    if (Array.isArray(audit.checks) && audit.checks.length > 0) {
-      const checksGrid = element("div", undefined, "sched-preflight-checks");
-      for (const ch of audit.checks) {
-        const chip = element("span", `${ch.ok ? "✅" : "⚠️"} ${ch.labelEs}: ${ch.detailEs}`, "sched-preflight-chip " + (ch.ok ? "ok" : "warn"));
-        checksGrid.append(chip);
-      }
-      pfBox.append(checksGrid);
-    }
-    box.append(pfBox);
+    det.append(list);
+    box.append(det);
   }
 
-  if (Array.isArray(res.skippedSpecial) && res.skippedSpecial.length > 0) {
-    const alertBox = element('div', undefined, 'sched-skipped-alert');
-    const alertTitle = element('strong', `🛡️ ${res.skippedSpecial.length} logro${res.skippedSpecial.length === 1 ? '' : 's'} de fecha/evento especial omitido${res.skippedSpecial.length === 1 ? '' : 's'} por seguridad:`);
-    const chipsWrap = element('div', undefined, 'sched-skipped-chips');
+  if (Array.isArray(res.skippedSpecial) && res.skippedSpecial.length) {
+    const n = res.skippedSpecial.length;
+    const det = element('details', undefined, 'sched-fold');
+    det.append(element('summary', `🛡️ ${L(`${n} omitido${n === 1 ? '' : 's'} (eventos/fechas)`, `${n} skipped (events/dates)`)}`));
+    const chips = element('div', undefined, 'sched-skipped-chips');
     for (const sk of res.skippedSpecial) {
       const chip = element('span', `${sk.label}: ${sk.name}`, 'sched-skipped-chip');
       chip.title = sk.reasonEs || '';
-      chipsWrap.append(chip);
+      chips.append(chip);
     }
-    alertBox.append(alertTitle, chipsWrap);
-    box.append(alertBox);
+    det.append(chips);
+    box.append(det);
   }
 
   if (!res.queue?.length) {
-    box.append(element('p', '✅ No quedan logros elegibles pendientes para programar.', 'pioneer-card-desc'));
+    box.append(element('p', L('✅ No quedan logros elegibles para programar.', '✅ No eligible achievements left to schedule.'), 'sched-hint'));
     return;
   }
 
-  const listWrap = element('div', undefined, 'sched-preview-list');
-  res.queue.slice(0, 35).forEach(item => {
+  const makeRow = item => {
     const row = element('div', undefined, 'sched-preview-row');
     const pctNum = typeof item.percent === 'number' ? item.percent : null;
-    const pctStr = pctNum !== null ? `${pctNum.toFixed(1)}%` : '—';
-    const tierBadgeText = item.donorUnlockedAt
-      ? `Donante (${new Date(item.donorUnlockedAt).toLocaleDateString('es-UY')})`
-      : (pctNum === null ? 'Progreso' : pctNum >= 45 ? 'Común' : pctNum >= 15 ? 'Campaña' : pctNum >= 4 ? 'Raro' : 'Grind Largo');
-    const extraTags = [];
-    if (item.isStoryPair) extraTags.push('⚡ Par de Historia');
-    if (item.precededByOffDay) extraTags.push('🏖️ Tras día libre');
-    if (Array.isArray(item.statRampSteps) && item.statRampSteps.length) extraTags.push(`📈 Stat Ramping (${item.statRampSteps.length} pasos)`);
-    const extraSuffix = extraTags.length ? ` · ${extraTags.join(' · ')}` : '';
-    const nameWrap = element('div', undefined, 'sched-step-name-wrap');
-    nameWrap.append(
-      element('strong', item.name, 'sched-step-name'),
-      element('span', `${tierBadgeText} · ${pctStr}${extraSuffix}`, 'sched-step-tier' + (pctNum !== null && pctNum < 5 ? ' rare' : ''))
-    );
+    const tags = [];
+    if (item.isStoryPair) tags.push(['⚡', L('Par de historia', 'Story pair')]);
+    if (item.precededByOffDay) tags.push(['🏖️', L('Tras día libre', 'After a rest day')]);
+    if (Array.isArray(item.statRampSteps) && item.statRampSteps.length) tags.push(['📈', L(`Contador gradual (${item.statRampSteps.length} pasos)`, `Gradual counter (${item.statRampSteps.length} steps)`)]);
+    if (item.donorUnlockedAt) tags.push(['🧬', new Date(item.donorUnlockedAt).toLocaleDateString(currentLang === 'es' ? 'es-UY' : 'en-US')]);
+    const name = element('div', undefined, 'sched-step-name-wrap');
+    const line = element('div', undefined, 'sched-step-line');
+    line.append(element('strong', item.name, 'sched-step-name'));
+    for (const [icon, title] of tags) { const tg = element('span', icon, 'sched-step-tag'); tg.title = title; line.append(tg); }
+    name.append(line);
     row.append(
       element('span', `#${item.step}`, 'sched-step-num'),
-      nameWrap,
+      name,
+      element('span', pctNum === null ? '—' : `${pctNum.toFixed(1)}%`, 'sched-step-pct' + (pctNum !== null && pctNum < 5 ? ' rare' : '')),
       element('span', formatHumanScheduleDate(item.estimatedAt, item.offsetMs), 'sched-step-time')
     );
-    listWrap.append(row);
-  });
-  box.append(listWrap);
+    return row;
+  };
+  const VISIBLE = 6;
+  const list = element('div', undefined, 'sched-preview-list');
+  res.queue.slice(0, VISIBLE).forEach(item => list.append(makeRow(item)));
+  box.append(list);
+  if (res.queue.length > VISIBLE) {
+    const more = element('details', undefined, 'sched-fold sched-more-steps');
+    more.append(element('summary', L(`Ver los ${res.queue.length - VISIBLE} pasos restantes`, `Show ${res.queue.length - VISIBLE} more steps`)));
+    const rest = element('div', undefined, 'sched-preview-list');
+    res.queue.slice(VISIBLE).forEach(item => rest.append(makeRow(item)));
+    more.append(rest);
+    box.append(more);
+  }
 }
+
 
 // Plan sellado: la vista previa devuelve un planId y el inicio lo reutiliza, así se ejecuta exactamente lo que se analizó.
 let sealedSchedulePlan = null;
@@ -5069,13 +4958,13 @@ async function cloneDashboardDonorProfile() {
   const customPlaytimeHours = Number($('schedDonorPlaytimeInput')?.value || 0) || null;
   if (!activeAccountId) return notice(t('liveActionNotice'));
   if (!appid) return notice('Elegí un juego de la lista primero.');
-  if (!source) return notice('Pegá el link del perfil de SteamHunters, SteamCommunity o SteamID64 arriba, o tocá Auto-Programar.');
+  if (!source) return notice('Pegá el link del perfil o el SteamID64 del jugador a copiar.');
 
   const btn = $('schedCloneDonorBtn');
   const fb = $('schedDashboardFeedback');
   const box = $('schedPreviewBox');
   try {
-    if (btn) { btn.disabled = true; btn.textContent = '⏳ Clonando perfil legal…'; }
+    if (btn) { btn.disabled = true; btn.textContent = L('⏳ Copiando…', '⏳ Copying…'); }
     const res = await api('/api/achievement/copy-timings', {
       accountId: activeAccountId,
       appid,
@@ -5085,6 +4974,7 @@ async function cloneDashboardDonorProfile() {
       simulateOffDays,
       enableStatRamping,
       includeAlreadyUnlocked,
+      maxPerDay: Number($('schedMaxPerDaySelect')?.value || 0) || 0,
       ...(customPlaytimeHours ? { customPlaytimeHours } : {})
     });
     if (fb && res?.message) fb.textContent = `✅ ${res.message}`;
@@ -5095,7 +4985,7 @@ async function cloneDashboardDonorProfile() {
     if (fb) fb.textContent = `⚠️ ${e.message}`;
     notice(e.message);
   } finally {
-    if (btn) { btn.disabled = false; btn.textContent = '🧬 Clonar Perfil Pegado'; }
+    if (btn) { btn.disabled = false; btn.textContent = L('Copiar y programar', 'Copy & schedule'); }
   }
 }
 
@@ -5113,7 +5003,7 @@ async function startDashboardSchedule() {
   const btn = $('schedStartDashboardBtn');
   const fb = $('schedDashboardFeedback');
   try {
-    if (btn) { btn.disabled = true; btn.textContent = '⏳ Activando programación bio-realista…'; }
+    if (btn) { btn.disabled = true; btn.textContent = L('⏳ Programando…', '⏳ Scheduling…'); }
     const planId = sealedPlanIdFor(`dash|${appid}|${pace}|${skipDateSpecific}|${simulateOffDays}|${enableStatRamping}|${enableWarmup}|${simulateAfkPauses}`);
     const res = await api('/api/achievement/timed', {
       accountId: activeAccountId,
@@ -5127,6 +5017,7 @@ async function startDashboardSchedule() {
       enableWarmup,
       simulateAfkPauses,
       bulkAction: 'unlock_all',
+      maxPerDay: Number($('schedMaxPerDaySelect')?.value || 0) || 0,
       ...(planId ? { planId } : {})
     });
     sealedSchedulePlan = null;
@@ -5141,7 +5032,7 @@ async function startDashboardSchedule() {
     if (fb) fb.textContent = `⚠️ ${e.message}`;
     notice(e.message);
   } finally {
-    if (btn) { btn.disabled = false; btn.textContent = '🤖 Auto-Programar con IA Legal (Sin link)'; }
+    if (btn) { btn.disabled = false; btn.textContent = L('Programar', 'Schedule'); }
   }
 }
 
@@ -5210,7 +5101,7 @@ function renderPlatinumRadar(account) {
   const games = Array.isArray(account.games) ? account.games : [];
   const timedMap = new Map((account.activeTimedJobs || []).map(j => [Number(j.appid), j]));
   if (badgeEl) {
-    badgeEl.textContent = `${games.length} juegos auditados`;
+    badgeEl.textContent = L(`${games.length} ${games.length === 1 ? 'juego auditado' : 'juegos auditados'}`, `${games.length} ${games.length === 1 ? 'game' : 'games'} audited`);
   }
   if (!games.length) {
     listEl.replaceChildren(element('div', 'Agregá juegos arriba para escanear su progreso al 100% y validez en SteamHunters.', 'sched-empty-state'));
@@ -5727,7 +5618,7 @@ async function renderPushControls() {
         renderPushControls(); refreshAccountHealth(true);
       }, 'btn-clear sam-quick-btn')
     );
-    box.replaceChildren(title, element('p', 'Activas: te avisamos logros programados (agrupados por minuto), programas terminados, fallos y cuando Steam pide iniciar sesión.', 'pioneer-card-desc'), row);
+    box.replaceChildren(title, element('p', 'Activas: te avisamos de logros, programas terminados, fallos y pedidos de inicio de sesión.', 'pioneer-card-desc'), row);
     return;
   }
   row.append(button('🔔 Activar notificaciones', enablePushNotifications, 'btn-main sam-quick-btn'));
@@ -5755,8 +5646,7 @@ if ($('healthPanel')) $('healthPanel').addEventListener('toggle', () => { if ($(
 // El tablero era una sola página de ~3.400 px. Cada bloque pertenece a una vista y el CSS muestra solo la activa
 // (body[data-view]); el DOM no se mueve, así que ids, eventos y tests siguen igual.
 const VIEW_ITEMS = {
-  overview: ['accountsBarSection', 'healthPanel', 'heroCarouselSection', 'sessionOverviewPanel', 'automationsPanel'],
-  library: ['gameControlsSection', 'librarySection'],
+  overview: ['accountsBarSection', 'healthPanel', 'heroCarouselSection', 'sessionOverviewPanel', 'gameControlsSection', 'librarySection', 'automationsPanel'],
   scheduler: ['scheduledAchievementsPanel', 'residueAuditPanel', 'automationsPanel'],
   cards: ['cardsPanel', 'cardsEmpty'],
   captures: ['overwatch2003Panel']
@@ -5781,6 +5671,7 @@ function viewOfElement(el) {
   return holder ? holder.dataset.views.split(' ')[0] : null;
 }
 function setView(view, { scroll = true, save = true } = {}) {
+  if (view === 'library') view = 'overview'; // enlaces y preferencias viejas
   if (!VIEW_NAMES.includes(view)) view = 'overview';
   currentView = view;
   document.body.dataset.view = view;
@@ -5814,3 +5705,41 @@ if ($('cardsEmptyEnableBtn')) $('cardsEmptyEnableBtn').addEventListener('click',
 })();
 
 if ($('notice')) $('notice').addEventListener('click', () => { $('notice').hidden = true; });
+
+// ===== Método de programación: automático o copiar a un jugador =====
+const schedModeState = { dash: 'auto', modal: 'auto' };
+const SCHED_SCOPES = {
+  dash: { card: 'schedSetup', fields: 'schedCloneFields', auto: 'schedStartDashboardBtn', clone: 'schedCloneDonorBtn', input: 'schedDonorProfileInput' },
+  modal: { card: 'schedModalCard', fields: 'modalCloneFields', auto: 'startPlatinumBtn', clone: 'copyTimingsBtn', input: 'copyTimingsSourceInput' }
+};
+function setSchedMode(scope, mode) {
+  const cfg = SCHED_SCOPES[scope];
+  if (!cfg) return;
+  mode = mode === 'clone' ? 'clone' : 'auto';
+  schedModeState[scope] = mode;
+  const card = $(cfg.card);
+  if (card) {
+    card.dataset.mode = mode;
+    for (const b of card.querySelectorAll('[data-sched-mode]')) {
+      const on = b.dataset.schedMode === mode;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-pressed', String(on));
+    }
+  }
+  if ($(cfg.fields)) $(cfg.fields).hidden = mode !== 'clone';
+  if ($(cfg.auto)) $(cfg.auto).hidden = mode === 'clone';
+  if ($(cfg.clone)) $(cfg.clone).hidden = mode !== 'clone';
+  // Al volver a automático se descarta el perfil pegado, así nunca se usa un donante "viejo" sin que se vea.
+  if (mode === 'auto' && $(cfg.input)) $(cfg.input).value = '';
+  sealedSchedulePlan = null;
+}
+document.addEventListener('click', event => {
+  const btn = event.target.closest?.('[data-sched-mode]');
+  if (!btn) return;
+  const card = btn.closest('#schedSetup, #schedModalCard');
+  if (card) setSchedMode(card.id === 'schedSetup' ? 'dash' : 'modal', btn.dataset.schedMode);
+});
+for (const [scope, cfg] of Object.entries(SCHED_SCOPES)) {
+  const input = $(cfg.input);
+  if (input) input.addEventListener('input', () => { if (input.value.trim() && schedModeState[scope] !== 'clone') setSchedMode(scope, 'clone'); });
+}

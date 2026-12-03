@@ -2053,3 +2053,93 @@ test('sendWebPush posts an encrypted body with VAPID headers and flags expired s
   const gone=await sendWebPush(sub,{title:'T'},{vapid,fetchImpl});assert.deepEqual([gone.ok,gone.gone],[false,true]);
 });
 })();
+
+// === [scheduler-queue-control.test.js] ===
+(() => {
+const test=require('node:test'),assert=require('node:assert/strict');
+const {TimedModificationManager}=require('../lib/steam-protocol');
+const until=async(cond,ms=3000)=>{const end=Date.now()+ms;while(!cond()&&Date.now()<end)await new Promise(r=>setTimeout(r,15));return cond();};
+const items=n=>Array.from({length:n},(_,i)=>({apiname:'A'+i,action:'unlock',name:'Logro '+i,percent:50-i}));
+
+test('the daily cap defers the rest of the plan as a block once N unlocks happened in 24 h',async()=>{
+  const ran=[],m=new TimedModificationManager({});
+  m.start({accountId:'acc',appid:1,items:items(3),customDelaysMs:[20,60,100],maxPerDay:1,executeItem:async i=>{ran.push(i.apiname);return {outcome:'confirmed'};}});
+  assert.equal(m.status('acc',1).maxPerDay,1);
+  assert.ok(await until(()=>m.status('acc',1).capDeferral));
+  const st=m.status('acc',1);
+  assert.deepEqual(ran,['A0'],'only the first one runs today');
+  assert.equal(st.remaining.length,2);
+  assert.ok(Date.parse(st.remaining[0].runAt)-Date.now()>23.5*3600000,'next one waits for the 24 h window');
+  assert.ok(Math.abs(Date.parse(st.remaining[1].runAt)-Date.parse(st.remaining[0].runAt)-40)<5,'spacing of the plan is preserved');
+  assert.equal(st.history.at(-1).action,'deferred_cap');m.cancelAll();
+  // Sin tope (0) o con valores fuera de rango no hay diferimiento.
+  const free=[],m2=new TimedModificationManager({});
+  m2.start({accountId:'acc',appid:2,items:items(3),customDelaysMs:[10,30,50],maxPerDay:999,executeItem:async i=>{free.push(i.apiname);return {outcome:'confirmed'};}});
+  assert.ok(await until(()=>free.length===3));assert.equal(m2.status('acc',2).maxPerDay,0);m2.cancelAll();
+});
+
+test('an item that was already applied does not count against the daily cap',async()=>{
+  const ran=[],m=new TimedModificationManager({});
+  m.start({accountId:'acc',appid:3,items:items(3),customDelaysMs:[10,30,50],maxPerDay:1,executeItem:async i=>{ran.push(i.apiname);return {outcome:'already'};}});
+  assert.ok(await until(()=>ran.length===3));assert.equal(m.status('acc',3).capDeferral,null);m.cancelAll();
+});
+
+test('skipping or moving a queued achievement keeps the plan consistent and never counts as a failure',async()=>{
+  const m=new TimedModificationManager({});
+  m.start({accountId:'acc',appid:4,items:items(4),customDelaysMs:[3600000,7200000,10800000,14400000],executeItem:async()=>({outcome:'confirmed'})});
+  assert.equal(m.skipItem('acc',4,'nope').ok,false);
+  const skipped=m.skipItem('acc',4,'A1');assert.equal(skipped.ok,true);
+  let st=m.status('acc',4);
+  assert.deepEqual(st.remaining.map(r=>r.apiname),['A0','A2','A3']);assert.equal(st.totalCount,3);assert.equal(st.skippedCount,1);assert.equal(st.failedCount,0);
+  const moved=m.moveItemToEnd('acc',4,'A0');assert.equal(moved.ok,true);
+  st=m.status('acc',4);
+  assert.deepEqual(st.remaining.map(r=>r.apiname),['A2','A3','A0'],'the moved item runs last');
+  assert.ok(Date.parse(st.remaining[2].runAt)>Date.parse(st.remaining[1].runAt));
+  assert.ok(st.remaining.every((r,i,a)=>!i||Date.parse(r.runAt)>=Date.parse(a[i-1].runAt)),'queue stays ordered by time');
+  assert.equal(st.nextRunAt,st.remaining[0].runAt);
+  m.skipItem('acc',4,'A2');m.skipItem('acc',4,'A3');
+  assert.equal(m.moveItemToEnd('acc',4,'A0').ok,false,'a single remaining item cannot be moved');
+  m.cancelAll();
+});
+
+test('skipping the last pending item completes the program; skipped items are not restored as failures',async()=>{
+  const done=[];const m=new TimedModificationManager({onJobCompleted:(a,app)=>done.push(app)});
+  m.start({accountId:'acc',appid:5,items:items(1),customDelaysMs:[3600000],executeItem:async()=>({outcome:'confirmed'})});
+  assert.equal(m.skipItem('acc',5,'A0').ok,true);
+  assert.ok(await until(()=>done.includes(5)));assert.equal(m.status('acc',5).active,false);m.cancelAll();
+  // Restauración desde PostgreSQL: la fila "skipped" no vuelve como fallida ni como pendiente, y la cola queda ordenada por hora.
+  const now=Date.now(),rows=[{item_index:0,apiname:'A0',action:'unlock',run_at:new Date(now+9*3600000).toISOString(),completed:false,error:null,meta:{name:'Último'}},{item_index:1,apiname:'A1',action:'unlock',run_at:new Date(now+3*3600000).toISOString(),completed:false,error:null,meta:{name:'Primero'}},{item_index:2,apiname:'A2',action:'unlock',run_at:new Date(now-3600000).toISOString(),completed:true,error:'skipped',meta:null},{item_index:3,apiname:'A3',action:'unlock',run_at:new Date(now-7200000).toISOString(),completed:true,error:null,meta:null}];
+  const pool={query:async sql=>{const s=String(sql);if(/FROM steamfarmer_timed_jobs/.test(s)&&/SELECT/.test(s))return {rows:[{job_id:'job-skip',account_id:'acc',appid:6,status:'active',config:{maxPerDay:2,consecutiveFailures:2,skippedCount:1},started_at:new Date().toISOString()}]};if(/FROM steamfarmer_timed_queue/.test(s)&&/SELECT/.test(s))return {rows};return {rows:[]};}};
+  const m2=new TimedModificationManager({pool});
+  assert.equal(await m2.rehydrate({executeItemFactory:()=>async()=>({outcome:'confirmed'})}),1);
+  const st=m2.status('acc',6);
+  assert.deepEqual(st.remaining.map(r=>r.apiname),['A1','A0'],'sorted by run time, not by index');
+  assert.equal(st.failedCount,0);assert.deepEqual(st.failedItems,[]);assert.equal(st.maxPerDay,2);assert.equal(st.consecutiveFailures,2);assert.equal(st.skippedCount,1);
+  assert.equal(st.completedCount,1);m2.cancelAll();
+});
+
+test('three permanent failures in a row pause the program, notify once and resume cleanly',async()=>{
+  let healthy=false;const stalled=[],ran=[];
+  const m=new TimedModificationManager({retryDelaysMs:[],onJobStalled:(a,app,job)=>stalled.push([a,app,job.consecutiveFailures])});
+  m.start({accountId:'acc',appid:7,items:items(5),customDelaysMs:[10,30,50,70,90],executeItem:async i=>{if(!healthy)throw new Error('Steam rejected the write');ran.push(i.apiname);return {outcome:'confirmed'};}});
+  assert.ok(await until(()=>m.status('acc',7).pauseReason==='errors'));
+  const st=m.status('acc',7);
+  assert.equal(st.pausedManually,true);assert.equal(st.failedCount,3);assert.equal(st.remaining.length,2,'the rest of the plan is preserved, not burned');
+  assert.deepEqual(stalled,[['acc',7,3]]);
+  await new Promise(r=>setTimeout(r,150));assert.equal(m.status('acc',7).failedCount,3,'nothing else runs while paused');
+  healthy=true;assert.equal(m.resumeJob('acc',7),true);
+  assert.equal(m.status('acc',7).consecutiveFailures,0);assert.equal(m.status('acc',7).pauseReason,null);
+  assert.ok(await until(()=>ran.length===2));
+  assert.equal(m.retryFailed('acc',7).retried,3);
+  const after=m.status('acc',7);
+  assert.deepEqual(after.remaining.map(r=>r.apiname),['A0','A1','A2'],'failed items go back to the front of the queue');
+  assert.equal(after.failedCount,0);assert.equal(after.active,true);m.cancelAll();
+});
+
+test('a success in between resets the failure streak (two failures + one success never pause)',async()=>{
+  let n=0;const m=new TimedModificationManager({retryDelaysMs:[],onJobStalled:()=>{throw new Error('must not stall');}});
+  m.start({accountId:'acc',appid:8,items:items(6),customDelaysMs:[10,30,50,70,90,110],executeItem:async()=>{n++;if(n%3!==0)throw new Error('flaky');return {outcome:'confirmed'};}});
+  assert.ok(await until(()=>!m.status('acc',8).active&&m.status('acc',8).completedCount+m.status('acc',8).failedCount===6,4000));
+  assert.equal(m.status('acc',8).pauseReason,null);assert.equal(m.status('acc',8).failedCount,4);m.cancelAll();
+});
+})();

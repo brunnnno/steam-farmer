@@ -32,7 +32,7 @@
   <div id="addAccModal" class="modal-overlay">
     <div class="modal-box">
       <h2>+ Add Steam Account</h2>
-      <p>Sign in with your own Steam account via QR code or credentials. Your password is not saved.</p>
+      <p>Sign in with a QR code or your Steam login. Your password is not saved.</p>
       <input type="text" id="newAccName" placeholder="Account Label (optional, e.g. Bruno, Smurf 1)">
       <div class="login-mode-tabs" role="tablist" aria-label="Método de inicio de sesión">
         <button type="button" id="loginTabQrBtn" class="login-mode-tab active" role="tab" aria-selected="true">📱 Escanear QR (Steam App)</button>
@@ -86,7 +86,6 @@
           <button id="tabAchievementsBtn" type="button" class="sam-tab-btn active" data-i18n="samTabAchievements">Achievements</button>
           <button id="tabStatsBtn" type="button" class="sam-tab-btn" data-i18n="samTabStats">Statistics</button>
           <button id="tabToolsBtn" type="button" class="sam-tab-btn" data-i18n="samTabTools">Timed, Timings &amp; Tools</button>
-          <button id="tabLeaderboardsBtn" type="button" class="sam-tab-btn" data-i18n="samTabLeaderboards">Leaderboards</button>
         </div>
         <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
           <button id="undoLastOperationBtn" type="button" class="btn-action-sm" data-i18n="samUndoBtn" hidden>Undo last change</button>
@@ -156,7 +155,7 @@
         <p id="achCompatibilitySummary" class="ach-availability-summary" aria-live="polite"></p>
         <p id="achRarityMessage" class="ach-availability-summary" aria-live="polite" hidden></p>
 
-        <details id="achievementObservedChanges" class="game-requirements" hidden><summary id="achievementObservedSummary">Changes observed</summary><small>Detected while this list is open. These are observation times, not Steam unlock dates. The latest eight of up to twenty observations are shown.</small><div id="achievementObservedList"></div></details>
+        <details id="achievementObservedChanges" class="game-requirements" hidden><summary id="achievementObservedSummary">Changes observed</summary><small>Seen while this list is open. Not Steam unlock dates.</small><div id="achievementObservedList"></div></details>
         <details id="gameRequirements" class="game-requirements" hidden>
           <summary>Game integration &amp; activation limits</summary>
           <div id="gameRequirementsContent"></div>
@@ -190,58 +189,52 @@
         <div class="sam-tools-grid">
           <section id="restorePointsSection" class="ach-impact-review restore-points-card">
             <div class="restore-head">
-              <div><span class="pioneer-badge">SEGURIDAD · DESHACER</span><h3 style="margin-top:6px;">🕒 Puntos de restauración</h3></div>
-              <button id="restorePointCreateBtn" type="button" class="btn-action-sm sam-quick-btn">📌 Crear punto ahora</button>
+              <div><h3>🕒 Restore points</h3></div>
+              <button id="restorePointCreateBtn" type="button" class="btn-action-sm sam-quick-btn">📌 Save point</button>
             </div>
-            <p class="pioneer-card-desc">Antes de cada cambio se guarda automáticamente el estado de este juego (logros y contadores). Podés ver exactamente qué cambiaría y volver atrás; restaurar también guarda un punto, así que se puede deshacer.</p>
+            <p class="pioneer-card-desc">Saved automatically before every change. Restoring is undoable too.</p>
             <div id="restorePointsList" class="restore-list"></div>
             <div id="restorePointPreview" class="restore-preview" hidden></div>
           </section>
-          <section class="ach-impact-review pioneer-cloner-card">
-            <div class="pioneer-cloner-header">
-              <div>
-                <span class="pioneer-badge accent-cyan">SISTEMA CONECTADO · STEAMHUNTERS &amp; STEAM COMMUNITY</span>
-                <h3 style="margin-top:6px;">🧬 Clonador de Platinadores Legales &amp; Programador Realista</h3>
+          <section id="schedModalCard" class="ach-impact-review sched-modal-card" data-mode="auto">
+            <div class="sched-modal-head">
+              <h3>⏱️ Schedule this game</h3>
+              <button id="stopTimedBtn" type="button" class="btn-clear sam-quick-btn" hidden>⏹️ Stop</button>
+            </div>
+            <div class="sched-mode" role="group" aria-label="Method">
+              <button type="button" class="sched-mode-btn active" data-sched-mode="auto" aria-pressed="true"><span class="sched-mode-ico">🤖</span><strong>Automatic</strong><small>Realistic pace by difficulty</small></button>
+              <button type="button" class="sched-mode-btn" data-sched-mode="clone" aria-pressed="false"><span class="sched-mode-ico">🧬</span><strong>Copy a player</strong><small>Follow a real completion</small></button>
+            </div>
+            <div id="modalCloneFields" class="sched-clone-fields" hidden>
+              <div class="pioneer-row">
+                <input type="text" id="copyTimingsSourceInput" placeholder="Profile link or SteamID64" autocomplete="off">
+                <input type="number" id="modalDonorPlaytimeInput" placeholder="Hours (auto)" step="0.5" min="0.5" max="5000" title="Total hours of the player you copy. Detected automatically when left empty.">
               </div>
-              <button id="stopTimedBtn" type="button" class="btn-clear sam-quick-btn" hidden>⏹️ Detener programación</button>
-            </div>
-            <p class="pioneer-card-desc" style="margin:6px 0 12px;">Abrí la lista de jugadores que platinaron este juego legalmente en SteamHunters o AStats, copiá el enlace de cualquier perfil (de SteamHunters o de Steam) y pegalo abajo para clonar su orden exacto y ritmo real de desbloqueo.</p>
-
-            <!-- Paso 1: Enlaces Directos al Juego Actual en SteamHunters y AStats -->
-            <div class="external-hunters-bar">
-              <span class="hunters-bar-label">1. Buscar jugador legal en:</span>
-              <a id="modalLinkSteamHuntersUsers" href="https://steamhunters.com/apps/550/users?state=completed" target="_blank" rel="noopener noreferrer" class="hunter-link-pill primary">🎯 SteamHunters · Platinadores 100% de este Juego ↗</a>
-              <a id="modalLinkSteamHuntersAchs" href="https://steamhunters.com/apps/550/achievements" target="_blank" rel="noopener noreferrer" class="hunter-link-pill">📊 SteamHunters · Guía de Logros ↗</a>
-              <a id="modalLinkAstatsGame" href="https://astats.astats.nl/astats/Steam_Game_Info.php?AppID=550" target="_blank" rel="noopener noreferrer" class="hunter-link-pill">🏆 AStats · Jugadores Verificados ↗</a>
-            </div>
-
-            <!-- Paso 2: Pegar Perfil y Clonar (o Auto-Simular sin Link) -->
-            <div class="donor-input-box" style="margin-top:12px;">
-              <label class="sched-field-label" for="copyTimingsSourceInput">2. Pegá el enlace del perfil (SteamHunters, SteamCommunity o SteamID64)</label>
-              <div class="pioneer-row" style="margin-top:4px;">
-                <input type="text" id="copyTimingsSourceInput" placeholder="Ej: https://steamhunters.com/profiles/7656119... o https://steamcommunity.com/id/..." style="flex:1; min-width:220px;">
-                <input type="number" id="modalDonorPlaytimeInput" placeholder="Playtime hs (Auto)" step="0.5" min="0.5" max="5000" style="width:140px;" title="Horas de Playtime totales del donante (se detectan solas o podés escribir ej. 32.9)">
-                <button id="btnPreviewDonorModal" type="button" class="btn-action-sm sam-quick-btn">🔍 Previsualizar Perfil</button>
-                <button id="copyTimingsBtn" type="button" class="btn-main sam-quick-btn">🧬 Clonar Perfil y Programar</button>
+              <div class="external-hunters-bar">
+                <span class="hunters-bar-label">Find a player:</span>
+                <a id="modalLinkSteamHuntersUsers" href="https://steamhunters.com/apps/550/users?state=completed" target="_blank" rel="noopener noreferrer" class="hunter-link-pill primary">🎯 SteamHunters ↗</a>
+                <a id="modalLinkSteamHuntersAchs" href="https://steamhunters.com/apps/550/achievements" target="_blank" rel="noopener noreferrer" class="hunter-link-pill">📊 Guide ↗</a>
+                <a id="modalLinkAstatsGame" href="https://astats.astats.nl/astats/Steam_Game_Info.php?AppID=550" target="_blank" rel="noopener noreferrer" class="hunter-link-pill">🏆 AStats ↗</a>
               </div>
+              <label class="sched-switch" title="Resets what you already unlocked and copies the player's full run."><input type="checkbox" id="modalIncludeUnlockedToggle"><span>Redo already unlocked</span></label>
             </div>
-
-            <!-- Alternativa Automática en 1 Clic + Escudo de Fechas Especiales -->
-            <div class="donor-auto-bar" style="margin-top:12px; display:flex; flex-direction:column; gap:8px;">
-              <label class="sched-protection-inline">
-                <input type="checkbox" id="modalIncludeUnlockedToggle">
-                <span>🔄 Clonar platino 100% desde cero (Incluir también logros ya desbloqueados)</span>
-              </label>
-              <label class="sched-protection-inline">
-                <input type="checkbox" id="modalSkipDateSpecificToggle" checked>
-                <span>🛡️ Omitir logros de fechas/eventos especiales (Navidad, 2011, Halloween, Free Weekend)</span>
-              </label>
-              <button id="startPlatinumBtn" type="button" class="btn-purple sam-quick-btn" data-i18n="startPlatinumBtn">🤖 O Auto-Programar con IA Legal (Sin link)</button>
+            <label class="sched-switch" title="Skips Christmas, Halloween, Free Weekend or broken 0.0% achievements."><input type="checkbox" id="modalSkipDateSpecificToggle" checked><span>Skip event achievements</span></label>
+            <label class="sched-field-label sched-cap" for="modalMaxPerDaySelect">Max per day
+              <select id="modalMaxPerDaySelect">
+                <option value="0" selected>No limit</option>
+                <option value="1">1 per day</option>
+                <option value="2">2 per day</option>
+                <option value="3">3 per day</option>
+                <option value="5">5 per day</option>
+              </select>
+            </label>
+            <div class="sched-actions">
+              <button id="startPlatinumBtn" type="button" class="btn-main">Schedule</button>
+              <button id="copyTimingsBtn" type="button" class="btn-main" hidden>Copy &amp; schedule</button>
+              <button id="btnPreviewDonorModal" type="button" class="btn-action-sm">Preview</button>
             </div>
-
-            <p id="timedStatusText" style="margin-top:10px; font-size:0.85rem; color:#64b5f6; font-weight:600;"></p>
-            <div id="modalSchedulePreviewBox" class="sched-preview-box" style="margin-top:10px;"></div>
-
+            <p id="timedStatusText" class="sched-feedback" role="status"></p>
+            <div id="modalSchedulePreviewBox" class="sched-preview-box"></div>
             <!-- Hidden legacy controls preserved for automated test compatibility -->
             <div hidden>
               <input type="number" id="copyTimingsMaxMinutesInput" value="60">
@@ -259,9 +252,8 @@
               <button id="startTimedBtn" type="button"></button>
             </div>
           </section>
-
           <details class="ach-advanced-drawer" style="margin-top:12px;">
-            <summary class="btn-action-sm" style="cursor:pointer; list-style:none; width:fit-content;">🛠️ Herramientas adicionales (JSON, OpenSteamTool y Auditoría)</summary>
+            <summary class="btn-action-sm" style="cursor:pointer; list-style:none; width:fit-content;">🛠️ More tools</summary>
             <div style="margin-top:10px; display:flex; flex-direction:column; gap:12px;">
               <section class="ach-impact-review">
                 <h3>Import / Export JSON</h3>
@@ -292,46 +284,8 @@
         </div>
       </div>
 
-      <div id="achLeaderboardsPanel" hidden>
-        <div class="sam-stats-toolbar" style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; padding:12px 24px; border-bottom:1px solid var(--border);">
-          <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
-            <label for="leaderboardSelect" data-i18n="leaderboardSelectLabel" style="font-size:0.82rem; font-weight:700; color:var(--text-muted);">Leaderboard:</label>
-            <select id="leaderboardSelect" aria-label="Select game leaderboard" style="padding:8px 12px; border-radius:8px; background:var(--surface-3); border:1px solid var(--border); color:#fff;"></select>
-            <select id="leaderboardScopeSelect" aria-label="Leaderboard scope selector" style="padding:8px 12px; border-radius:8px; background:var(--surface-3); border:1px solid var(--border); color:#fff;">
-              <option value="0" data-i18n="lbScopeGlobal">Top Global</option>
-              <option value="2" data-i18n="lbScopeFriends">My Friends</option>
-              <option value="1" data-i18n="lbScopeAroundMe">Around Me</option>
-            </select>
-            <button id="refreshLeaderboardsBtn" type="button" class="btn-action-sm" data-i18n="refreshLeaderboardsBtn">Refresh Top 10</button>
-          </div>
-          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-            <input type="number" id="leaderboardScoreInput" placeholder="Score / Time (ms)..." style="width:170px; padding:8px 12px;">
-            <select id="leaderboardMethodSelect" aria-label="Leaderboard upload method" style="padding:8px 12px; border-radius:8px; background:var(--surface-3); border:1px solid var(--border); color:#fff;">
-              <option value="keep_best" data-i18n="lbMethodKeepBest">Keep Best</option>
-              <option value="force_update" data-i18n="lbMethodForceUpdate">Force Update</option>
-            </select>
-            <button id="uploadLeaderboardScoreBtn" type="button" class="btn-main" data-i18n="uploadLeaderboardBtn">Upload Score to Steam World Leaderboard</button>
-          </div>
-        </div>
-        <div style="padding:14px 24px; overflow-y:auto; flex:1;">
-          <div id="leaderboardUserRankCard" class="ach-impact-review" data-i18n="leaderboardRankDefault" style="margin-bottom:12px; font-size:0.85rem;">Your current rank: select a leaderboard.</div>
-          <div class="ach-table-wrap">
-            <table class="ach-table">
-              <thead>
-                <tr>
-                  <th style="width:80px;" data-i18n="lbColRank">RANK</th>
-                  <th data-i18n="lbColPlayer">PLAYER</th>
-                  <th style="width:180px;" data-i18n="lbColScore">SCORE / TIME</th>
-                </tr>
-              </thead>
-              <tbody id="leaderboardTopTableBody"></tbody>
-            </table>
-          </div>
-        </div>
-      </div>
     </div>
   </div>
-
   <nav class="utility-bar corner-toolbar apple-menubar" aria-label="Global utilities">
     <div class="apple-menubar-left">
       <a href="#sessionOverviewPanel" class="apple-menu-brand" title="SteamFarmer · Control Room">
@@ -340,7 +294,6 @@
       </a>
       <div class="apple-menubar-links">
         <a href="#overview" class="apple-menu-link" data-view-tab="overview">Resumen</a>
-        <a href="#library" class="apple-menu-link" data-view-tab="library">Biblioteca</a>
         <a href="#scheduler" class="apple-menu-link" data-view-tab="scheduler">Programador</a>
         <a href="#cards" class="apple-menu-link" data-view-tab="cards">Cromos</a>
         <a href="#captures" class="apple-menu-link" data-view-tab="captures">Capturas</a>
@@ -436,7 +389,7 @@
     </section>
 
     <section id="sessionOverviewPanel" class="dashboard-panel" aria-label="Session overview">
-      <div class="section-heading"><div><span class="eyebrow" data-i18n="liveActivityEyebrow">LIVE ACTIVITY</span><h2 data-i18n="sessionOverviewTitle">Session overview</h2></div><span class="section-note" data-i18n="sessionOverviewNote">Your current Steam session</span></div>
+      <div class="section-heading"><div><span class="eyebrow" data-i18n="liveActivityEyebrow">LIVE ACTIVITY</span><h2 data-i18n="sessionOverviewTitle">Session overview</h2></div></div>
       <div class="stats-row">
         <div class="stat-item kpi-card kpi-time">
           <div class="kpi-card-top">
@@ -450,7 +403,7 @@
             <label data-i18n="estimatedHoursLabel">Estimated hours · Unverified</label>
             <span class="kpi-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg></span>
           </div>
-          <value id="hoursVal">0.0 estimated hrs</value>
+          <value id="hoursVal">0.0 h</value>
         </div>
         <div class="stat-item kpi-card kpi-games">
           <div class="kpi-card-top">
@@ -479,7 +432,7 @@
     </section>
 
     <section id="gameControlsSection" class="controls" aria-label="Game controls">
-      <div class="section-heading"><div><span class="eyebrow" data-i18n="makeItYoursEyebrow">MAKE IT YOURS</span><h2 data-i18n="gameControlsTitle">Game controls</h2></div><span class="section-note">Buscá por nombre o escribí <code>id753</code>, <code>id7</code>, <code>id92</code>, <code>id766</code> para agregar exclusivos de Valve</span></div>
+      <div class="section-heading"><div><span class="eyebrow" data-i18n="makeItYoursEyebrow">MAKE IT YOURS</span><h2 data-i18n="gameControlsTitle">Game controls</h2></div></div>
       <div class="input-row">
         <div class="search-box-wrapper">
           <svg class="search-input-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
@@ -506,9 +459,9 @@
       </div></details>
 
       <details class="advanced-settings"><summary>Advanced settings <span>Status, notifications &amp; schedules</span></summary>
-        <section class="ach-impact-review"><h3>Panel, licencias gratuitas y Tienda de Puntos</h3><div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:8px;"><button class="btn-action-sm" data-event-22="" hidden>Change password</button><button class="btn-action-sm" data-event-20="">Claim supported free games</button><button class="btn-main" id="runDiscoveryQueueBtn" type="button" data-i18n="exploreQueueBtn" hidden>Explore Discovery Queue (3x)</button><button class="btn-action-sm" id="claimDailyPointsBtn" type="button" data-i18n="claimDailyPointsBtn">Claim Daily Points</button><label style="display:none;"><input type="checkbox" id="autoDiscoveryQueueToggle"> Daily Auto-Queue</label></div><p id="discoveryQueueStatus">Reclamá licencias gratuitas compatibles o recompensas diarias de la Tienda de Puntos de Steam.</p></section>
-        <section class="ach-impact-review"><h3>Server resources</h3><p id="resourceUsage">Checking server memory…</p><small>Process RAM, not browser RAM. Memory protection can temporarily reject heavy operations; it is not a guarantee against every out-of-memory condition.</small></section>
-        <section class="ach-impact-review"><h3>Achievement write history</h3><p id="historyStorage">Checking history storage…</p><button id="historyRefresh" class="btn-action-sm">Refresh history</button><div id="historyList"></div><small>Shows the most recent 100 recorded attempts. Live Steam readings remain the source of achievement state.</small></section>
+        <section class="ach-impact-review"><h3>Free licenses & daily points</h3><div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:8px;"><button class="btn-action-sm" data-event-22="" hidden>Change password</button><button class="btn-action-sm" data-event-20="">Claim supported free games</button><button class="btn-main" id="runDiscoveryQueueBtn" type="button" data-i18n="exploreQueueBtn" hidden>Explore Discovery Queue (3x)</button><button class="btn-action-sm" id="claimDailyPointsBtn" type="button" data-i18n="claimDailyPointsBtn">Claim Daily Points</button><label style="display:none;"><input type="checkbox" id="autoDiscoveryQueueToggle"> Daily Auto-Queue</label></div><p id="discoveryQueueStatus">Claim free licenses or daily rewards.</p></section>
+        <section class="ach-impact-review"><h3>Server resources</h3><p id="resourceUsage">Checking server memory…</p><small>Server process memory, not your browser's.</small></section>
+        <section class="ach-impact-review"><h3>Change history</h3><p id="historyStorage">Checking history storage…</p><button id="historyRefresh" class="btn-action-sm">Refresh history</button><div id="historyList"></div><small>Last 100 recorded attempts.</small></section>
         <div class="tools-grid">
           <div class="tool-box">
             <span style="font-size:0.85rem; font-weight:700; color:var(--text-muted); white-space:nowrap;">Custom Status:</span>
@@ -542,7 +495,7 @@
     <section id="saasLandingSection" class="saas-landing" aria-label="SteamFarmer Promotional Showcase">
       <div class="landing-hero">
         <div class="landing-hero-copy">
-          <span id="landingHeroEyebrow" class="landing-eyebrow" data-i18n="landingHeroEyebrow">AUTONOMOUS STEAM CLOUD CONTROL ROOM · v3.0.0</span>
+          <span id="landingHeroEyebrow" class="landing-eyebrow" data-i18n="landingHeroEyebrow">AUTONOMOUS STEAM CLOUD CONTROL ROOM · v3.1.0</span>
           <h2 id="landingHeroTitle" class="landing-hero-title" data-i18n="landingHeroTitle">Autonomous Steam Cloud Control Room</h2>
           <div id="landingValueBanner" class="landing-value-banner" data-i18n="landingValueBanner">Boost up to 32 Steam Games Simultaneously · 100% Free · 24/7 Autonomous Cloud</div>
           <p id="landingHeroLead" class="landing-hero-lead" data-i18n="landingHeroLead">Start Boosting Your Steam Hours, Cards &amp; Achievements in the Cloud</p>
@@ -727,187 +680,152 @@
           </div>
         </details>
         <small id="cardsUpdated" class="cards-footnote"></small>
-        <small class="cards-footnote">Pending counts come from Steam badges (games &lt;2h farm in parallel; games &ge;2h farm 1 at a time for maximum drop rate). This automatic list does not replace your saved manual games.</small>
+        <small class="cards-footnote">Games under 2 h farm in parallel; the rest one at a time.</small>
       </details>
 
       <!-- Centro Unificado de Logros: Programador Legal, Radar de Platinos y Piloto Automático -->
       <section id="cardsEmpty" class="view-empty" aria-label="Cromos desactivados">
         <h3>Card farming is off</h3>
-        <p>Turn it on to farm trading-card drops automatically with the ASF 2-hour rule. Drops, badges and sets will show up here.</p>
+        <p>Turn it on to farm card drops automatically (ASF 2-hour rule).</p>
         <button type="button" id="cardsEmptyEnableBtn" class="btn-main">Turn on card farming</button>
       </section>
-      <details id="scheduledAchievementsPanel" class="cards-panel sched-panel" open aria-label="Centro de Logros y Automatización">
+      <details id="scheduledAchievementsPanel" class="cards-panel sched-panel" open aria-label="Achievement scheduler">
         <summary class="cards-panel-heading">
           <div>
-            <span class="eyebrow">SUITE DE LOGROS · STEAMHUNTERS &amp; AUTOPILOT</span>
-            <h3>🏆 Suite de Logros: Programador Legal, Radar de Platinos y Piloto Automático <span class="cards-disclosure" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none"><path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></h3>
+            <span class="eyebrow">SCHEDULER</span>
+            <h3>Schedule achievements <span class="cards-disclosure" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none"><path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></h3>
           </div>
-          <span id="schedPanelSummaryBadge" class="cards-summary">Listo para programar</span>
+          <span id="schedPanelSummaryBadge" class="cards-summary">Ready</span>
         </summary>
         <div class="sched-panel-body">
-          <div class="sched-config-grid">
-            <!-- Columna Izquierda: 1. Elegir Juego + Abrir SteamHunters + Pegar Perfil o Auto-Programar -->
-            <div class="pioneer-card sched-card">
+          <div class="sched-layout">
+            <section id="schedSetup" class="sched-setup" data-mode="auto">
               <div id="schedSelectedGameHero" class="sched-game-hero-card">
                 <img id="schedSelectedGameBanner" src="https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/550/header.jpg" alt="" class="sched-game-hero-img">
                 <div class="sched-game-hero-overlay"></div>
                 <div class="sched-game-hero-content">
-                  <span class="pioneer-badge accent-cyan">1. ELEGÍ EL JUEGO</span>
-                  <div class="pioneer-row" style="margin-top:6px;">
-                    <select id="schedDashboardGameSelect" style="flex:1;"></select>
-                    <button id="schedOpenGameModalBtn" type="button" class="btn-action-sm sam-quick-btn">🏆 Ver logros</button>
+                  <label class="sched-step" for="schedDashboardGameSelect"><b>1</b> Game</label>
+                  <div class="pioneer-row">
+                    <select id="schedDashboardGameSelect"></select>
+                    <button id="schedOpenGameModalBtn" type="button" class="btn-action-sm sam-quick-btn">🏆 View achievements</button>
                   </div>
                 </div>
               </div>
 
-              <!-- Enlaces Directos Conectados al Juego Seleccionado -->
-              <div class="external-hunters-bar">
-                <span class="hunters-bar-label">2. Buscar perfil 100% legal de este juego en:</span>
-                <a id="dashLinkSteamHuntersUsers" href="https://steamhunters.com/apps/550/users?state=completed" target="_blank" rel="noopener noreferrer" class="hunter-link-pill primary">🎯 SteamHunters · Platinadores 100% ↗</a>
-                <a id="dashLinkSteamHuntersAchs" href="https://steamhunters.com/apps/550/achievements" target="_blank" rel="noopener noreferrer" class="hunter-link-pill">📊 Guía de Logros ↗</a>
-                <a id="dashLinkAstatsGame" href="https://astats.astats.nl/astats/Steam_Game_Info.php?AppID=550" target="_blank" rel="noopener noreferrer" class="hunter-link-pill">🏆 AStats ↗</a>
+              <div class="sched-step"><b>2</b> Method</div>
+              <div class="sched-mode" role="group" aria-label="Method">
+                <button type="button" class="sched-mode-btn active" data-sched-mode="auto" aria-pressed="true"><span class="sched-mode-ico">🤖</span><strong>Automatic</strong><small>Realistic pace by difficulty</small></button>
+                <button type="button" class="sched-mode-btn" data-sched-mode="clone" aria-pressed="false"><span class="sched-mode-ico">🧬</span><strong>Copy a player</strong><small>Follow a real completion</small></button>
               </div>
 
-              <!-- Pegar Perfil de Referencia (SteamHunters o Steam) -->
-              <div class="donor-input-box">
-                <label class="sched-field-label" for="schedDonorProfileInput">3. Pegá el link del perfil del jugador (o dejalo vacío para usar IA Bio-Realista automática)</label>
-                <div class="pioneer-row" style="margin-top:4px;">
-                  <input id="schedDonorProfileInput" type="text" placeholder="Pegá link de SteamHunters, SteamCommunity o SteamID64..." style="flex:1; min-width:190px;">
-                  <input id="schedDonorPlaytimeInput" type="number" step="0.5" min="0.5" max="5000" placeholder="Playtime hs (Auto)" style="width:135px;" title="Horas de Playtime reales (se detectan solas de SteamHunters o podés fijarlas acá)">
-                  <button id="schedPreviewQueueBtn" type="button" class="btn-action-sm sam-quick-btn">🔍 Analizar</button>
+              <div id="schedCloneFields" class="sched-clone-fields" hidden>
+                <div class="pioneer-row">
+                  <input id="schedDonorProfileInput" type="text" placeholder="Profile link or SteamID64" autocomplete="off">
+                  <input id="schedDonorPlaytimeInput" type="number" step="0.5" min="0.5" max="5000" placeholder="Hours (auto)" title="Total hours of the player you copy. Detected automatically when left empty.">
                 </div>
-              </div>
-
-              <label class="sched-protection-box">
-                <input type="checkbox" id="schedIncludeUnlockedToggle">
-                <div>
-                  <strong>🔄 Clonar platino 100% desde cero (Incluir también logros ya desbloqueados)</strong>
-                  <small>Si ya tenés algunos logros desbloqueados de antes, los reinicia y clona el 100% del donante con su tiempo exacto.</small>
+                <div class="external-hunters-bar">
+                  <span class="hunters-bar-label">Find a player:</span>
+                  <a id="dashLinkSteamHuntersUsers" href="https://steamhunters.com/apps/550/users?state=completed" target="_blank" rel="noopener noreferrer" class="hunter-link-pill primary">🎯 SteamHunters ↗</a>
+                  <a id="dashLinkSteamHuntersAchs" href="https://steamhunters.com/apps/550/achievements" target="_blank" rel="noopener noreferrer" class="hunter-link-pill">📊 Guide ↗</a>
+                  <a id="dashLinkAstatsGame" href="https://astats.astats.nl/astats/Steam_Game_Info.php?AppID=550" target="_blank" rel="noopener noreferrer" class="hunter-link-pill">🏆 AStats ↗</a>
                 </div>
-              </label>
-
-              <!-- Protección de Fechas Especiales + Simulador de Días Libres + Stat Ramping -->
-              <label class="sched-protection-box">
-                <input type="checkbox" id="schedSkipDateSpecificToggle" checked>
-                <div>
-                  <strong>🛡️ Omitir logros de eventos/fechas especiales o servidores cerrados (0.0%)</strong>
-                  <small>Evita desbloquear logros de Navidad, Halloween, Free Weekend o logros rotos con 0.0%.</small>
-                </div>
-              </label>
-              <div style="display:flex; gap:10px; flex-wrap:wrap; margin:6px 0;">
-                <label class="sam-stealth-toggle" style="flex:1; min-width:210px;">
-                  <input type="checkbox" id="schedSimulateOffDaysToggle" checked>
-                  <span>🏖️ Simular días libres (1 día de descanso cada 4–6 días)</span>
-                </label>
-                <label class="sam-stealth-toggle" style="flex:1; min-width:210px;">
-                  <input type="checkbox" id="schedStatRampingToggle" checked>
-                  <span>📈 Sincronización progresiva de contadores (Stat Ramping)</span>
-                </label>
-                <label class="sam-stealth-toggle" style="flex:1; min-width:210px;">
-                  <input type="checkbox" id="schedEnableWarmupToggle" checked>
-                  <span>🔥 Calentamiento automático de Playtime (Smart Warm-Up)</span>
-                </label>
-                <label class="sam-stealth-toggle" style="flex:1; min-width:210px;">
-                  <input type="checkbox" id="schedSimulateAfkToggle" checked>
-                  <span>☕ Micro-pausas AFK (Ausente) + Anti-Huella Donante</span>
+                <label class="sched-switch" title="Resets what you already unlocked and copies the player's full run.">
+                  <input type="checkbox" id="schedIncludeUnlockedToggle"><span>Redo already unlocked</span>
                 </label>
               </div>
 
-              <select id="schedDashboardPaceSelect" hidden><option value="legal_completionist" selected>Platinador Legal</option></select>
-              <select id="schedDashboardMaxItemsSelect" hidden><option value="0" selected>Todos</option></select>
-              <select id="schedDashboardActionSelect" hidden><option value="unlock_all" selected>Desbloquear</option></select>
-
-              <!-- Botones Claros: Clonar Perfil Pegado, Auto-Programar con IA Bio-Realista o Sumar a Cola Maestra -->
-              <div class="pioneer-row" style="margin-top:4px; flex-wrap:wrap;">
-                <button id="schedCloneDonorBtn" type="button" class="btn-main sam-quick-btn" style="flex:1; justify-content:center; padding:11px 14px;">🧬 Clonar Perfil Pegado</button>
-                <button id="schedStartDashboardBtn" type="button" class="btn-purple sam-quick-btn" style="flex:1; justify-content:center; padding:11px 14px;">🤖 Auto-Programar (IA Bio-Realista)</button>
-                <button id="schedAddToBacklogBtn" type="button" class="btn-action-sm sam-quick-btn" style="padding:11px 14px;" title="Agregar este juego a tu Cola Maestra de Platinos en Cadena">⛓️ + A Cola Maestra</button>
-              </div>
-              <p id="schedDashboardFeedback" class="pioneer-card-desc" style="color:#60a5fa; font-weight:600;"></p>
-            </div>
-
-            <!-- Columna Derecha: Cronograma Realista y Logros Protegidos -->
-            <div class="pioneer-card sched-card">
-              <div class="pioneer-card-header" style="justify-content:space-between;">
-                <div style="display:flex; align-items:center; gap:8px;">
-                  <span class="pioneer-badge accent-green">CRONOGRAMA EN VIVO</span>
-                  <h4>Orden de Desbloqueo y Fechas Reales</h4>
+              <details class="sched-options">
+                <summary>Settings</summary>
+                <div class="sched-switches">
+                  <label class="sched-switch" title="Skips Christmas, Halloween, Free Weekend or broken 0.0% achievements."><input type="checkbox" id="schedSkipDateSpecificToggle" checked><span>Skip event achievements</span></label>
+                  <label class="sched-switch" title="One rest day every 4–6 days."><input type="checkbox" id="schedSimulateOffDaysToggle" checked><span>Rest days</span></label>
+                  <label class="sched-switch" title="Raises linked counters in steps before the unlock."><input type="checkbox" id="schedStatRampingToggle" checked><span>Gradual counters</span></label>
+                  <label class="sched-switch" title="Plays a while before the first achievement."><input type="checkbox" id="schedEnableWarmupToggle" checked><span>Warm-up</span></label>
+                  <label class="sched-switch" title="Short Away breaks during sessions."><input type="checkbox" id="schedSimulateAfkToggle" checked><span>AFK breaks</span></label>
                 </div>
-                <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                  <button id="btnReconcilePc" type="button" class="btn-action-sm sam-quick-btn" title="Escanea si ganaste logros jugando en tu PC y actualiza la cola activa">🔄 Sincronizar PC</button>
-                  <button id="btnOptimizeRam" type="button" class="btn-action-sm sam-quick-btn" title="Compacta colas e historiales en memoria para Render 512 MB">🧹 Optimizar RAM</button>
-                  <button id="cancelAllTimedBtn" type="button" class="btn-clear sam-quick-btn" data-i18n="cancelAllTimedBtn">Detener activas</button>
+                <label class="sched-field-label sched-cap" for="schedMaxPerDaySelect">Max per day
+                  <select id="schedMaxPerDaySelect">
+                    <option value="0" selected>No limit</option>
+                    <option value="1">1 per day</option>
+                    <option value="2">2 per day</option>
+                    <option value="3">3 per day</option>
+                    <option value="5">5 per day</option>
+                  </select>
+                </label>
+              </details>
+
+              <select id="schedDashboardPaceSelect" hidden><option value="legal_completionist" selected>Legal completionist</option></select>
+              <select id="schedDashboardMaxItemsSelect" hidden><option value="0" selected>All</option></select>
+              <select id="schedDashboardActionSelect" hidden><option value="unlock_all" selected>Unlock</option></select>
+
+              <div class="sched-actions">
+                <button id="schedStartDashboardBtn" type="button" class="btn-main">Schedule</button>
+                <button id="schedCloneDonorBtn" type="button" class="btn-main" hidden>Copy &amp; schedule</button>
+                <button id="schedPreviewQueueBtn" type="button" class="btn-action-sm">Preview</button>
+                <button id="schedAddToBacklogBtn" type="button" class="btn-action-sm" title="Add this game to the master queue.">⛓️ Queue</button>
+              </div>
+              <p id="schedDashboardFeedback" class="sched-feedback" role="status"></p>
+            </section>
+
+            <section class="sched-live">
+              <div class="sched-live-head">
+                <h4>Running</h4>
+                <div class="sched-live-tools">
+                  <button id="btnReconcilePc" type="button" class="btn-action-sm sam-quick-btn" title="Checks whether you earned achievements on your PC and updates the queue.">🔄 Sync PC</button>
+                  <button id="btnOptimizeRam" type="button" class="btn-action-sm sam-quick-btn" title="Free server memory">🧹</button>
+                  <button id="cancelAllTimedBtn" type="button" class="btn-clear sam-quick-btn">Stop all</button>
                 </div>
               </div>
               <div id="schedActiveJobsList" class="sched-active-jobs-list"></div>
               <div id="schedPreviewBox" class="sched-preview-box">
-                <p class="pioneer-card-desc">Elegí un juego o pegá el perfil de un jugador de SteamHunters para ver el orden exacto y las fechas reales en que se desbloqueará cada logro.</p>
+                <p class="sched-hint">Pick a game and tap Preview to see the plan.</p>
               </div>
-            </div>
+            </section>
           </div>
 
-          <!-- Integrado dentro de la misma función de Logros: Radar de Platinos y Reglas de Piloto Automático -->
-          <div id="innovationBentoGrid" class="innovation-bento-grid innovation-bento-grid-2" style="margin-top:14px;">
-            <!-- Función 1: Radar de Cazador de Platinos & Auditoría SteamHunters -->
-            <div class="pioneer-card bento-feature-card">
-              <div class="pioneer-card-header" style="justify-content:space-between;">
-                <div style="display:flex; align-items:center; gap:8px;">
-                  <span class="pioneer-badge accent-cyan">AUDITORÍA DE CUENTA</span>
-                  <h4>🎯 Radar de Platinos y Validez de Fechas</h4>
-                </div>
-                <span id="platinumRadarCountBadge" class="cards-summary">En vivo</span>
-              </div>
-              <p class="pioneer-card-desc">Revisá el avance real de tus juegos y mandalos en 1 clic al programador con ritmo legal.</p>
+          <div id="innovationBentoGrid" class="sched-extras">
+            <details class="sched-extra" open>
+              <summary><span>🎯 Completion radar</span><span id="platinumRadarCountBadge" class="cards-summary">Live</span></summary>
               <div id="platinumRadarList" class="platinum-radar-list"></div>
-            </div>
-
-            <!-- Función 2: Piloto Automático Inteligente (IFTTT Rules) -->
-            <div class="pioneer-card bento-feature-card">
-              <div class="pioneer-card-header">
-                <span class="pioneer-badge accent-green">AUTOPILOT 24/7</span>
-                <h4>⚡ Reglas de Piloto Automático de Horas y Estado</h4>
+            </details>
+            <details class="sched-extra">
+              <summary><span>⛓️ Master queue</span></summary>
+              <div class="master-backlog-box">
+                <div class="sam-row-actions">
+                  <button id="btnStartNextBacklog" type="button" class="btn-action-sm sam-quick-btn">▶️ Start next</button>
+                  <button id="btnClearBacklog" type="button" class="btn-clear sam-quick-btn">Clear</button>
+                </div>
+                <div id="masterPlatinumBacklogList" class="platinum-radar-list"></div>
               </div>
-              <p class="pioneer-card-desc">Automatizá metas de horas por juego, mínimo de horas jugadas antes de platinar y rotación de estado en Steam.</p>
+            </details>
+            <details class="sched-extra">
+              <summary><span>⚡ Autopilot rules</span></summary>
               <div class="pioneer-field-group">
                 <div class="pioneer-row">
-                  <div style="flex:1; min-width:130px;">
-                    <label class="sched-field-label" for="autopilotRotateHoursSelect">Meta de horas por juego</label>
+                  <div class="sched-field">
+                    <label class="sched-field-label" for="autopilotRotateHoursSelect">Hour goal per game</label>
                     <select id="autopilotRotateHoursSelect">
-                      <option value="0" selected>Sin límite (Farmear continuo)</option>
-                      <option value="50">Rotar al llegar a 50 hs</option>
-                      <option value="100">Rotar al llegar a 100 hs</option>
-                      <option value="500">Rotar al llegar a 500 hs</option>
-                      <option value="1000">Rotar al llegar a 1.000 hs</option>
+                      <option value="0" selected>No limit</option>
+                      <option value="50">Rotate at 50 hrs</option>
+                      <option value="100">Rotate at 100 hrs</option>
+                      <option value="500">Rotate at 500 hrs</option>
+                      <option value="1000">Rotate at 1,000 hrs</option>
                     </select>
                   </div>
-                  <div style="flex:1; min-width:130px;">
-                    <label class="sched-field-label" for="autopilotMinHoursSelect">Mínimo antes del 100%</label>
+                  <div class="sched-field">
+                    <label class="sched-field-label" for="autopilotMinHoursSelect">Minimum before 100%</label>
                     <select id="autopilotMinHoursSelect">
-                      <option value="0">Sin mínimo</option>
-                      <option value="10" selected>Exigir ≥ 10 hs jugadas</option>
-                      <option value="25">Exigir ≥ 25 hs jugadas</option>
-                      <option value="50">Exigir ≥ 50 hs jugadas</option>
+                      <option value="0">No minimum</option>
+                      <option value="10" selected>Require ≥ 10 hrs played</option>
+                      <option value="25">Require ≥ 25 hrs played</option>
+                      <option value="50">Require ≥ 50 hrs played</option>
                     </select>
                   </div>
                 </div>
-                <label class="sam-stealth-toggle" style="margin-top:2px;">
-                  <input type="checkbox" id="autopilotDynamicStatusToggle" checked>
-                  <span>Rotar estado personalizado de Steam con estadísticas en vivo</span>
-                </label>
-                <button id="saveAutopilotRulesBtn" type="button" class="pioneer-primary-btn sam-quick-btn" style="width:100%;">⚡ Guardar Reglas de Piloto Automático</button>
-                <div class="master-backlog-box" style="margin-top:12px; padding-top:10px; border-top:1px solid rgba(255,255,255,0.08);">
-                  <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
-                    <strong style="font-size:0.84rem; color:#93c5fd;">⛓️ Cola Maestra de Platinos en Cadena</strong>
-                    <div style="display:flex; gap:6px;">
-                      <button id="btnStartNextBacklog" type="button" class="btn-action-sm sam-quick-btn">▶️ Iniciar siguiente</button>
-                      <button id="btnClearBacklog" type="button" class="btn-clear sam-quick-btn">Vaciar</button>
-                    </div>
-                  </div>
-                  <p class="pioneer-card-desc" style="margin:4px 0 8px;">Cuando un juego llega al 100%, el bot arranca solo el siguiente de esta lista.</p>
-                  <div id="masterPlatinumBacklogList" class="platinum-radar-list"></div>
-                </div>
+                <label class="sched-switch"><input type="checkbox" id="autopilotDynamicStatusToggle" checked><span>Rotate custom status with live stats</span></label>
+                <button id="saveAutopilotRulesBtn" type="button" class="btn-main">Save rules</button>
               </div>
-            </div>
+            </details>
           </div>
         </div>
       </details>
@@ -926,7 +844,7 @@
           </div>
           <span id="auditSummary" class="cards-summary">Sin escanear</span>
         </summary>
-        <p class="pioneer-card-desc">Busca logros que tu perfil de Steam sigue contando aunque ya estén bloqueados, contadores del perfil que no coinciden con el estado real y logros que el juego podría volver a desbloquear solo. Escanear no cambia nada.</p>
+        <p class="pioneer-card-desc">Finds locked achievements your profile still counts, and counters that would unlock them again. Scanning changes nothing.</p>
         <div class="sam-row-actions">
           <button id="auditScanListedBtn" type="button" class="btn-main sam-quick-btn">Escanear mis juegos</button>
           <button id="auditScanOwnedBtn" type="button" class="btn-action-sm sam-quick-btn">Escanear biblioteca completa</button>
@@ -1049,7 +967,7 @@
       <div class="pro-footer-col brand-col">
         <div class="pro-footer-brand-row">
           <strong class="pro-footer-logo">SteamFarmer<span class="brand-dot">.</span></strong>
-          <span class="footer-version-badge">v3.0.0</span>
+          <span class="footer-version-badge">v3.1.0</span>
           <span id="footerServerStatus" class="footer-status-badge"><span class="status-dot green"></span> <span id="footerStatusText" data-i18n="footerStatus">System Operational</span></span>
         </div>
         <p id="footerLegalText" class="footer-legal" data-i18n="footerLegal">SteamFarmer is not affiliated with Valve Corporation. Steam is a registered trademark of Valve.</p>
@@ -1077,7 +995,6 @@
 
   <nav id="viewTabs" class="view-tabs" aria-label="Secciones" hidden>
     <button type="button" data-view-tab="overview"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Summary</span></button>
-    <button type="button" data-view-tab="library"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/></svg><span>Library</span></button>
     <button type="button" data-view-tab="scheduler"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg><span>Scheduler</span></button>
     <button type="button" data-view-tab="cards"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M9 8h6M9 12h6"/></svg><span>Cards</span></button>
     <button type="button" data-view-tab="captures"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8a2 2 0 0 1 2-2h2l1.5-2h5L16 6h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.5"/></svg><span>Screenshots</span></button>

@@ -1160,6 +1160,8 @@ test('PIN-free auto-session, direct 1-click unlock/remove, SamRewritten statisti
   });
   assert.equal(sealedPreview.response.status, 200, JSON.stringify(sealedPreview.data));
   assert.match(sealedPreview.data.planId, /^[0-9a-f-]{36}$/);
+  assert.match(sealedPreview.data.summaryTextEs, /^🧠 Plan realista:/);
+  assert.match(sealedPreview.data.summaryTextEn, /^🧠 Realistic plan:/, 'the preview carries the English summary too');
   const sealedStart = await f.request("/api/achievement/timed", {
     accountId: "user2", appid: 34830, bulkAction: "unlock_all", spacing: "platinum",
     pacingMode: "legal_completionist", planId: sealedPreview.data.planId
@@ -1398,49 +1400,6 @@ test('PIN-free auto-session, direct 1-click unlock/remove, SamRewritten statisti
   assert.equal(kill100Node.dependencyInfo.blockedByDependency, true);
   assert.match(kill100Node.dependencyInfo.requiresText, /Requiere antes: Slayer I/);
 
-  // 23. v53 Bloque 3: Steam Global Leaderboards (/api/leaderboards, /api/leaderboards/entries, /api/leaderboards/upload)
-  const lbListRes = await f.request("/api/leaderboards?accountId=user2&appid=34830");
-  assert.equal(lbListRes.response.status, 200);
-  assert.ok(Array.isArray(lbListRes.data.leaderboards) && lbListRes.data.leaderboards.length >= 3);
-
-  const lbUploadRes = await f.request("/api/leaderboards/upload", {
-    accountId: "user2",
-    appid: 34830,
-    leaderboardId: 101,
-    score: 1500000,
-    scoreMethod: "keep_best"
-  });
-  assert.equal(lbUploadRes.response.status, 200);
-  assert.equal(lbUploadRes.data.success, true);
-  assert.equal(lbUploadRes.data.newRank, 1);
-  assert.equal(lbUploadRes.data.score, 1500000);
-
-  // Lower score with keep_best must keep 1500000
-  const lbKeepBestRes = await f.request("/api/leaderboards/upload", {
-    accountId: "user2",
-    appid: 34830,
-    leaderboardId: 101,
-    score: 500000,
-    scoreMethod: "keep_best"
-  });
-  assert.equal(lbKeepBestRes.data.score, 1500000);
-  assert.equal(lbKeepBestRes.data.scoreChanged, false);
-
-  // Lower score with force_update must overwrite to 500000
-  const lbForceRes = await f.request("/api/leaderboards/upload", {
-    accountId: "user2",
-    appid: 34830,
-    leaderboardId: 101,
-    score: 500000,
-    scoreMethod: "force_update"
-  });
-  assert.equal(lbForceRes.data.score, 500000);
-  assert.equal(lbForceRes.data.scoreChanged, true);
-
-  const lbEntriesRes = await f.request("/api/leaderboards/entries?accountId=user2&appid=34830&leaderboardId=101");
-  assert.equal(lbEntriesRes.response.status, 200);
-  assert.equal(lbEntriesRes.data.userEntry.score, 500000);
-
   // 24. Tarea 4: HowLongToBeat (HLTB) Auto-Calibration (The Witcher 3 = 120h, Portal = 4h, and live API mock)
   const { fetchHowLongToBeat } = require("../lib/steam-data");
   const witcherHltb = await fetchHowLongToBeat("The Witcher 3: Wild Hunt");
@@ -1483,12 +1442,6 @@ test('PIN-free auto-session, direct 1-click unlock/remove, SamRewritten statisti
   st2.cardDropGames = [];
   await f.request("/api/custom-status", { accountId: "user2", status: "" });
   assert.deepEqual(client.calls.at(-1), [730, 440, 620, 550], "When cardDropGames is empty (0 drops left), farming must fall back to manual games");
-
-  // 25c. Clean Empty Leaderboards: unpopulated leaderboard (103) must return empty topEntries (no fake CS2 players like s1mple_pro or ZywOo_CS)
-  const emptyLbRes = await f.request("/api/leaderboards/entries?accountId=user2&appid=690790&leaderboardId=103");
-  assert.equal(emptyLbRes.response.status, 200);
-  assert.deepEqual(emptyLbRes.data.topEntries, [], "Unpopulated leaderboard must not return fake players");
-  assert.equal(emptyLbRes.data.userEntry, null);
 
   // 25d. DiRT Rally 2.0 scenario: Tier 1 lock_all with resetCounters:true sends explicit_reset:true with zeroed incrementonly and progress stats
   const { prepareChanges } = require("../lib/achievement-changes");
@@ -1579,27 +1532,6 @@ test('PIN-free auto-session, direct 1-click unlock/remove, SamRewritten statisti
           stats: []
         }).finish());
         queueMicrotask(() => cb(respBuf, { msg: EMsg.ClientGetUserStatsResponse }));
-      } else if (header.msg === EMsg.ClientLBSFindOrCreateLB) {
-        const req = Schema.CMsgClientLBSFindOrCreateLB.decode(body);
-        const respBuf = Buffer.from(Schema.CMsgClientLBSFindOrCreateLBResponse.encode({
-          eresult: 1,
-          leaderboard_id: 777,
-          leaderboard_entry_count: 42,
-          leaderboard_sort_method: 2,
-          leaderboard_display_type: 1,
-          leaderboard_name: req.leaderboard_name
-        }).finish());
-        queueMicrotask(() => cb(respBuf, { msg: EMsg.ClientLBSFindOrCreateLBResponse }));
-      } else if (header.msg === EMsg.ClientLBSGetLBEntries) {
-        const respBuf = Buffer.from(Schema.CMsgClientLBSGetLBEntriesResponse.encode({
-          eresult: 1,
-          leaderboard_entry_count: 2,
-          entries: [
-            { steam_id: "76561198000000001", global_rank: 1, score: 99999 },
-            { steam_id: "76561198000000002", global_rank: 2, score: 88888 }
-          ]
-        }).finish());
-        queueMicrotask(() => cb(respBuf, { msg: EMsg.ClientLBSGetLBEntriesResponse }));
       } else if (header.msg === EMsg.ClientGetNumberOfCurrentPlayersDP) {
         const respBuf = Buffer.from(Schema.CMsgDPGetNumberOfCurrentPlayersResponse.encode({
           eresult: 1,
@@ -1636,17 +1568,6 @@ test('PIN-free auto-session, direct 1-click unlock/remove, SamRewritten statisti
   assert.equal(donorRes.appId, 690790);
   assert.match(donorRes.donorId, /^765\d{14}$/);
   assert.equal(donorRes.achievements.length, 2);
-
-  // Test Module 2: findSteamLeaderboard & getSteamLeaderboardEntries (verifying routing_appid!)
-  const foundLb = await protoMod.findSteamLeaderboard(reaMockClient, 730, "Official Ranking");
-  assert.equal(foundLb.leaderboardId, 777);
-  assert.equal(foundLb.entryCount, 42);
-  assert.ok(sentPackets.some(p => p.header.msg === EMsg.ClientLBSFindOrCreateLB && p.header.proto?.routing_appid === 730));
-
-  const lbEntries = await protoMod.getSteamLeaderboardEntries(reaMockClient, 730, 777, 1, 10, 2);
-  assert.equal(lbEntries.length, 2);
-  assert.equal(lbEntries[0].score, 99999);
-  assert.ok(sentPackets.some(p => p.header.msg === EMsg.ClientLBSGetLBEntries && p.header.proto?.routing_appid === 730));
 
   // Test Module 3: getLivePlayerCount
   const liveCnt = await protoMod.getLivePlayerCount(reaMockClient, 730);
@@ -2083,6 +2004,16 @@ test('PIN-free auto-session, direct 1-click unlock/remove, SamRewritten statisti
   assert.ok(bioSched.offDaysCount >= 1, "Multi-day bio schedule must insert at least 1 simulated human off-day");
   assert.equal(bioSched.statRampPlan.length, 1, "Progress-linked achievement must generate a 3-step Stat Ramping plan");
   assert.equal(bioSched.statRampPlan[0].steps.length, 3);
+  // El resumen sale corto y en los dos idiomas, con las mismas cifras.
+  assert.match(bioSched.summaryTextEs, /^🧠 Plan realista: \d+ logros en \d+ sesion(es)? \(~[\d.]+ (días|meses) · ~[\d.]+ h\)/);
+  assert.match(bioSched.summaryTextEn, /^🧠 Realistic plan: \d+ achievements in \d+ sessions? \(~[\d.]+ (days|months) · ~[\d.]+ h\)/);
+  assert.match(bioSched.summaryTextEs, /🏖️ \d+ días? libres?/);
+  assert.match(bioSched.summaryTextEn, /🏖️ \d+ rest days?/);
+  assert.match(bioSched.summaryTextEs, /🛡️ 1 omitido/);
+  assert.match(bioSched.summaryTextEn, /🛡️ 1 skipped/);
+  assert.ok(bioSched.summaryTextEs.length < 140, 'summary stays short');
+  assert.ok(bioSched.preFlightAudit.checks.every(c => c.labelEs.length <= 32 && c.detailEs.length <= 60), 'audit lines stay short');
+  assert.ok(bioSched.items.length >= 1);
   assert.ok(bioSched.statRampPlan[0].steps[0].value < bioSched.statRampPlan[0].steps[1].value);
   assert.ok(bioSched.statRampPlan[0].steps[1].value < bioSched.statRampPlan[0].steps[2].value);
 
@@ -2378,4 +2309,30 @@ test('push notifications: per-account subscriptions, no key leaks in status, tes
   assert.equal(f.app.cfg.accounts.find(a => a.id === 'a').pushSubscriptions.length, 0, 'expired subscription removed');
   const health = await f.request('/api/health?accountId=a');
   assert.equal(health.data.checks.find(c => c.id === 'push').level, 'info');
+});
+
+test('timed API: daily cap, queue skip/move and error pause are exposed per account', async t => {
+  const f = await fixture(t, { accounts: [{ id: 'a', name: 'A', games: [] }, { id: 'b', name: 'B', games: [] }] });
+  await f.login(); await f.request('/api/status');
+  const FakeClient = class extends EventEmitter { constructor() { super(); this.steamID = { toString: () => '76561198000000001' }; this.playingState = { blocked: false }; this._send = () => {}; this.gamesPlayed = () => {}; } };
+  Object.assign(f.app.states.get('a'), { connected: true, tokenAccountMatches: true, steamId64: '76561198000000001' });
+  f.app.clients.set('a', new FakeClient());
+  const mgr = f.app.timedManager, noop = async () => ({ outcome: 'confirmed' });
+  mgr.start({ accountId: 'a', appid: 550, items: [{ apiname: 'X1', action: 'unlock', name: 'Uno' }, { apiname: 'X2', action: 'unlock', name: 'Dos' }, { apiname: 'X3', action: 'unlock', name: 'Tres' }], customDelaysMs: [3600000, 7200000, 10800000], maxPerDay: 2, executeItem: noop });
+  const st = await f.request('/api/achievement/timed?accountId=a&appid=550');
+  assert.equal(st.data.maxPerDay, 2);
+  const skip = await f.request('/api/achievement/timed', { accountId: 'a', appid: 550, action: 'skip_item', apiname: 'X2' });
+  assert.equal(skip.response.status, 200, JSON.stringify(skip.data));
+  assert.deepEqual(skip.data.remaining.map(r => r.apiname), ['X1', 'X3']); assert.equal(skip.data.skippedCount, 1);
+  const move = await f.request('/api/achievement/timed', { accountId: 'a', appid: 550, action: 'move_item_end', apiname: 'X1' });
+  assert.deepEqual(move.data.remaining.map(r => r.apiname), ['X3', 'X1']);
+  assert.equal((await f.request('/api/achievement/timed', { accountId: 'a', appid: 550, action: 'skip_item', apiname: 'NOPE' })).response.status, 409);
+  assert.equal((await f.request('/api/achievement/timed', { accountId: 'a', appid: 550, action: 'skip_item' })).response.status, 400);
+  // Otra cuenta no ve ni toca este programa.
+  const other = await f.request('/api/achievement/timed', { accountId: 'b', appid: 550, action: 'skip_item', apiname: 'X1' });
+  assert.equal(other.response.status, 409); assert.deepEqual(mgr.status('a', 550).remaining.map(r => r.apiname), ['X3', 'X1']);
+  // El estado del programa llega al panel con la lista de acciones de cola.
+  const status = await f.request('/api/status');
+  assert.equal(status.data.accounts.find(a => a.id === 'a').activeTimedJobs[0].maxPerDay, 2);
+  mgr.cancelAll();
 });

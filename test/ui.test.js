@@ -8,7 +8,7 @@ function ui(t, responder,initialSession=()=>new Promise(()=>{})) {
   w.eval(fs.readFileSync(path.join(__dirname,'../public/achievement-availability.js'),'utf8'));
   w.eval(fs.readFileSync(path.join(__dirname,'../public/draft-settings.js'),'utf8'));
   w.eval(fs.readFileSync(path.join(__dirname,'../public/achievement-live.js'),'utf8'));
-  w.eval(fs.readFileSync(path.join(__dirname,'../public/app.js'),'utf8')+`\nwindow.testUI={load:loadStatus,authenticate:()=>{csrf='test';},lock:showLock,open:openAchModal,close:closeAchModal,filter:setFilter,search:onSearchInput,refresh:forceRefreshAchievements,select:id=>{activeAccountId=id;},activate:a=>{active=a;},unlock:unlockIndividualAchievement,completeProgress:completeAchievementProgress,reviewShared:reviewSharedProgress,history:refreshWriteHistory,live:achievementLive,saveSleep,saveCustomStatus,api,checkAuth,panelUnlock:unlock,csrf:()=>csrf,setView,revealInView,viewItems:VIEW_ITEMS,setGuest:setGuestModeLayout};`);
+  w.eval(fs.readFileSync(path.join(__dirname,'../public/app.js'),'utf8')+`\nwindow.testUI={load:loadStatus,authenticate:()=>{csrf='test';},lock:showLock,open:openAchModal,close:closeAchModal,filter:setFilter,search:onSearchInput,refresh:forceRefreshAchievements,select:id=>{activeAccountId=id;},activate:a=>{active=a;},unlock:unlockIndividualAchievement,completeProgress:completeAchievementProgress,reviewShared:reviewSharedProgress,history:refreshWriteHistory,live:achievementLive,saveSleep,saveCustomStatus,api,checkAuth,panelUnlock:unlock,csrf:()=>csrf,setView,revealInView,viewItems:VIEW_ITEMS,setGuest:setGuestModeLayout,setSchedMode,renderPreview:renderSchedulePreviewBox,renderJobs:renderScheduledAchievementsPanel,schedState:schedModeState};`);
   w.testUI.select('a');return w;
 }
 const response=rows=>({achievements:rows,source:'Steam test',checkedAt:new Date().toISOString()});
@@ -786,7 +786,7 @@ test("Guest Demo / Showcase Mode, View Selector, Sound & Streamer Mode, Net Esti
   assert.ok(w.document.querySelector(".badge-set-pill"));
   assert.ok(w.document.querySelector(".badge-calc-btn"));
   assert.ok(w.document.querySelector("footer.pro-footer"));
-  assert.match(w.document.querySelector("footer.pro-footer").textContent, /v3\.0\.0/);
+  assert.match(w.document.querySelector("footer.pro-footer").textContent, /v3\.1\.0/);
   assert.match(w.document.querySelector("footer.pro-footer").textContent, /github\.com\/brunnnno\/steam-farmer/);
   // 8. Verify Connected Layout Visibility, SAM In-Game inspect-start/inspect-stop, SEO Meta tags, Keyboard Shortcuts ('/' & Escape), and Offline/Online Banner
   assert.equal(w.document.getElementById("playBtn").hidden, false);
@@ -969,12 +969,11 @@ test("Guest Demo / Showcase Mode, View Selector, Sound & Streamer Mode, Net Esti
   assert.match(desktopNotifications.at(-1).title, /Achievement Unlocked/);
   assert.match(desktopNotifications.at(-1).options.body, /DLC Boss/);
 
-  // 12. Verify v53: Local Bridge Status Badge, Dependency Tree filter & "Requiere antes" badges, and Steam Leaderboards tab & upload
+  // 12. Verify v53: Local Bridge Status Badge, Dependency Tree filter & "Requiere antes" badges,
   const depRows = [
     { apiname: "CHAP_2", name: "Chapter 2", description: "Finish Chapter 2", unlocked: false, percent: 35.0, tier: "Rare", statId: 1, bitIndex: 1, compatibility: { status: "provisional", canUnlock: true } },
     { apiname: "CHAP_1", name: "Chapter 1", description: "Finish Chapter 1", unlocked: false, percent: 68.0, tier: "Common", statId: 1, bitIndex: 0, compatibility: { status: "provisional", canUnlock: true } }
   ];
-  let uploadedLbPayload = null;
   w.fetch = async (url, opts) => {
     const body = opts?.body ? JSON.parse(opts.body) : null;
     if (url === "/api/status") {
@@ -1004,32 +1003,6 @@ test("Guest Demo / Showcase Mode, View Selector, Sound & Streamer Mode, Net Esti
         })
       };
     }
-    if (url.startsWith("/api/leaderboards/entries")) {
-      return {
-        ok: true,
-        status: 200,
-        json: async () => ({
-          appid: 730,
-          leaderboardId: 101,
-          topEntries: [{ rank: 1, steamId: "76561198000000001", personaName: "Main", score: uploadedLbPayload?.score || 999999 }],
-          userEntry: { rank: 1, steamId: "76561198000000001", personaName: "Main", score: uploadedLbPayload?.score || 999999 }
-        })
-      };
-    }
-    if (url.startsWith("/api/leaderboards")) {
-      if (opts?.method === "POST" || url === "/api/leaderboards/upload") {
-        uploadedLbPayload = body;
-        return { ok: true, status: 200, json: async () => ({ success: true, newRank: 1, score: body.score, message: "Uploaded score!" }) };
-      }
-      return {
-        ok: true,
-        status: 200,
-        json: async () => ({
-          appid: 730,
-          leaderboards: [{ id: 101, name: "Global High Score", entryCount: 100 }]
-        })
-      };
-    }
     return { ok: true, status: 200, json: async () => ({ ...response(depRows), readingMethod: "protocol" }) };
   };
 
@@ -1052,18 +1025,6 @@ test("Guest Demo / Showcase Mode, View Selector, Sound & Streamer Mode, Net Esti
   assert.equal(depTreeBtn.classList.contains("active"), true);
   assert.deepEqual([...w.document.querySelectorAll("#achTableBody .ach-title")].map(e => e.textContent), ["Chapter 1", "Chapter 2"]);
 
-  // Switch to Leaderboards tab and upload a score
-  const tabLbBtn = w.document.getElementById("tabLeaderboardsBtn");
-  assert.ok(tabLbBtn);
-  tabLbBtn.click();
-  await new Promise(r => setTimeout(r, 20));
-  assert.equal(w.document.getElementById("achLeaderboardsPanel").hidden, false);
-  w.document.getElementById("leaderboardScoreInput").value = "1234567";
-  w.document.getElementById("uploadLeaderboardScoreBtn").click();
-  await new Promise(r => setTimeout(r, 20));
-  assert.equal(uploadedLbPayload?.score, 1234567);
-  assert.match(w.document.getElementById("leaderboardUserRankCard").textContent, /#1 Mundial/);
-
   // 13. Verify v55: 1:1 i18n key parity, Spanish SAM modal translations, Reset Stats on Lock toggle (#samResetStatsOnLockToggle), 32-game value banner (#landingValueBanner), and empty leaderboard message
   const appJsSource = fs.readFileSync(path.join(__dirname, "../public/app.js"), "utf8");
   const esKeys = [...appJsSource.slice(appJsSource.indexOf("es: {"), appJsSource.indexOf("en: {")).matchAll(/^\s*([A-Za-z0-9_]+):/gm)].map(m => m[1]);
@@ -1077,7 +1038,7 @@ test("Guest Demo / Showcase Mode, View Selector, Sound & Streamer Mode, Net Esti
   assert.equal(w.document.getElementById("undoLastOperationBtn").textContent, "Deshacer último cambio");
   assert.match(w.document.getElementById("achProgressText").textContent, /logros verificados desbloqueados/);
 
-  // 14. Verify v56 REA UI: Live Players Badge, Leaderboard Scope Selector (Global/Friends/AroundMe), Stealth Privacy Toggle, Loyalty Summary Widget, Claim 32 Free Pack, and Donor Schema Explorer
+  // 14. Verify v56 REA UI: Live Players Badge, Stealth Privacy Toggle, Loyalty Summary Widget, Claim 32 Free Pack, and Donor Schema Explorer
   assert.ok(w.document.querySelector(".live-players-badge .live-dot"), "Game cards & modal must display pulsing green live-players-badge");
   const reaUiCalls = [];
   w.fetch = async (url, opts) => {
@@ -1095,19 +1056,6 @@ test("Guest Demo / Showcase Mode, View Selector, Sound & Streamer Mode, Net Esti
           donorId: "76561198028121353",
           achievements: [{ apiname: "DONOR_ACH_1", name: "Donor Secret Achievement", description: "Unlocked via OpenSteamTool Donor ID", unlocked: false, percent: 12.5 }],
           statistics: []
-        })
-      };
-    }
-    if (url.startsWith("/api/leaderboards/entries")) {
-      return {
-        ok: true,
-        status: 200,
-        json: async () => ({
-          appid: 730,
-          leaderboardId: 101,
-          dataRequest: 2,
-          topEntries: [{ rank: 1, steamId: "76561198000000001", personaName: "FriendOne", score: 777777 }],
-          userEntry: { rank: 1, steamId: "76561198000000001", personaName: "FriendOne", score: 777777 }
         })
       };
     }
@@ -1130,14 +1078,6 @@ test("Guest Demo / Showcase Mode, View Selector, Sound & Streamer Mode, Net Esti
   await new Promise(r => setTimeout(r, 20));
   assert.ok(reaUiCalls.some(c => c.url.startsWith("/api/games/730/live-players")));
   assert.match(liveBadge.textContent, /1,337,420/);
-
-  // Change leaderboardScopeSelect to Friends (2) and verify dataRequest=2 query parameter
-  const scopeSelect = w.document.getElementById("leaderboardScopeSelect");
-  assert.ok(scopeSelect);
-  scopeSelect.value = "2";
-  scopeSelect.dispatchEvent(new w.Event("change"));
-  await new Promise(r => setTimeout(r, 20));
-  assert.ok(reaUiCalls.some(c => c.url.includes("/api/leaderboards/entries") && c.url.includes("dataRequest=2")));
 
   // Click Donor Schema Explorer button (#btnDonorSchemaExplorer)
   const donorBtn = w.document.getElementById("btnDonorSchemaExplorer");
@@ -1388,7 +1328,7 @@ test('view navigation shows one section at a time, remembers the choice and keep
   w.testUI.setView('nope',{scroll:false});
   assert.equal(d.body.dataset.view, 'overview', 'unknown views fall back to the summary');
   // Un atajo que antes solo hacía scroll a un panel ahora cambia a la vista que lo contiene.
-  w.testUI.setGuest(false); w.testUI.setView('library',{scroll:false}); w.testUI.revealInView(d.getElementById('residueAuditPanel'));
+  w.testUI.setGuest(false); w.testUI.setView('overview',{scroll:false}); w.testUI.revealInView(d.getElementById('residueAuditPanel'));
   assert.equal(d.body.dataset.view, 'scheduler');
   // Clic en una pestaña (sin recargar la página).
   d.querySelector('.view-tabs [data-view-tab="cards"]').click();
@@ -1401,4 +1341,115 @@ test('view navigation shows one section at a time, remembers the choice and keep
   assert.equal(d.body.classList.contains('has-account'), true);
   assert.equal(d.getElementById('viewTabs').hidden, false);
   assert.ok(/data-view-tab="captures"/.test(html));
+});
+
+test('scheduler method selector swaps fields and buttons, drops a stale donor profile and keeps one scroll context', async t => {
+  const w = ui(t, () => ({ accounts: [{ id: 'a', name: 'Main', games: [550], gameNames: { 550: 'L4D2' }, cardDropGames: [], sleepMode: { enabled: false, start: 3, end: 8 } }], presets: [], timezone: 'UTC' }));
+  const d = w.document, $ = id => d.getElementById(id);
+  // Estado inicial: automático, sin campos de perfil y con un solo botón de programar.
+  assert.equal($('schedSetup').dataset.mode, 'auto');
+  assert.equal($('schedCloneFields').hidden, true);
+  assert.equal($('schedStartDashboardBtn').hidden, false);
+  assert.equal($('schedCloneDonorBtn').hidden, true);
+  assert.equal(d.querySelector('#schedSetup [data-sched-mode="auto"]').getAttribute('aria-pressed'), 'true');
+  d.querySelector('#schedSetup [data-sched-mode="clone"]').click();
+  assert.equal($('schedSetup').dataset.mode, 'clone');
+  assert.equal($('schedCloneFields').hidden, false);
+  assert.equal($('schedStartDashboardBtn').hidden, true);
+  assert.equal($('schedCloneDonorBtn').hidden, false);
+  assert.equal(d.querySelector('#schedSetup [data-sched-mode="clone"]').classList.contains('active'), true);
+  $('schedDonorProfileInput').value = 'https://steamhunters.com/profiles/76561198000000002';
+  // Volver a automático descarta el perfil pegado para no usar un donante sin que se vea.
+  d.querySelector('#schedSetup [data-sched-mode="auto"]').click();
+  assert.equal($('schedDonorProfileInput').value, '');
+  assert.equal($('schedCloneFields').hidden, true);
+  // El modal tiene su propio estado, independiente del panel.
+  assert.equal(w.testUI.schedState.modal, 'auto');
+  d.querySelector('#schedModalCard [data-sched-mode="clone"]').click();
+  assert.equal($('modalCloneFields').hidden, false);
+  assert.equal($('copyTimingsBtn').hidden, false);
+  assert.equal($('startPlatinumBtn').hidden, true);
+  assert.equal(w.testUI.schedState.dash, 'auto');
+  // Pegar un perfil en el campo activa el modo copia.
+  w.testUI.setSchedMode('modal', 'auto');
+  $('copyTimingsSourceInput').value = 'x';
+  $('copyTimingsSourceInput').dispatchEvent(new w.Event('input'));
+  assert.equal(w.testUI.schedState.modal, 'clone');
+  // Las opciones están plegadas por defecto y todos los controles que usa el código siguen existiendo.
+  assert.equal(d.querySelector('.sched-options').open, false);
+  for (const id of ['schedSkipDateSpecificToggle', 'schedSimulateOffDaysToggle', 'schedStatRampingToggle', 'schedEnableWarmupToggle', 'schedSimulateAfkToggle', 'schedMaxPerDaySelect', 'modalMaxPerDaySelect']) assert.ok($(id), id);
+  assert.equal(d.querySelector('[id*="eaderboard"]'), null, 'no leaderboard UI left');
+  assert.equal(d.getElementById('tabLeaderboardsBtn'), null);
+});
+
+test('schedule preview shows compact tiles, folds the audit and the long tail, and never creates nested scroll areas', async t => {
+  const w = ui(t, () => ({ accounts: [], presets: [], timezone: 'UTC' }));
+  const d = w.document, box = d.createElement('div');
+  d.body.append(box);
+  const queue = Array.from({ length: 20 }, (_, i) => ({ step: i + 1, apiname: 'A' + i, name: 'Logro ' + i, percent: i === 3 ? 2.5 : 40 - i, estimatedAt: new Date(Date.now() + i * 3600000).toISOString(), offsetMs: i * 3600000, statRampSteps: i === 1 ? [{}, {}, {}] : null, precededByOffDay: i === 2 }));
+  w.testUI.renderPreview({ planId: '11111111-1111-4111-8111-111111111111', planExpiresAt: new Date(Date.now() + 900000).toISOString(), scheduledCount: 20, estimatedDays: 3, plannedPlaytimeHours: 12.4, preFlightAudit: { score: 96, grade: 'S', safe: true, checks: [{ ok: true, labelEs: 'Velocidad', detailEs: 'OK' }] }, skippedSpecial: [{ name: 'Navidad', label: '🎄', reasonEs: 'Evento' }], queue }, box, false);
+  assert.equal(box.querySelectorAll('.sched-kpi').length, 4);
+  assert.equal(box.querySelector('.sched-sealed-chip') !== null, true);
+  assert.equal(box.querySelectorAll(':scope > .sched-preview-list .sched-preview-row').length, 6, 'only six steps are visible');
+  const more = box.querySelector('.sched-more-steps');
+  assert.ok(more && more.open === false);
+  assert.equal(more.querySelectorAll('.sched-preview-row').length, 14);
+  assert.match(more.querySelector('summary').textContent, /14/);
+  assert.equal(box.querySelectorAll('details.sched-fold').length, 3, 'audit, skipped and extra steps are folded');
+  assert.ok(box.querySelector('.sched-step-tag[title]'), 'extra info lives in tooltips, not in long text');
+  assert.ok([...box.querySelectorAll('*')].every(el => !/overflow|max-height/.test(el.getAttribute('style') || '')), 'no inline scroll containers');
+  // Sin logros pendientes: un mensaje, no una lista vacía.
+  const empty = d.createElement('div'); d.body.append(empty);
+  w.testUI.renderPreview({ queue: [], scheduledCount: 0 }, empty, false);
+  assert.equal(empty.querySelectorAll('.sched-preview-row').length, 0);
+  assert.ok(empty.querySelector('.sched-hint'));
+});
+
+test('every visible fixed text in index.html has a Spanish/English pair, so no screen mixes languages', async t => {
+  const html = fs.readFileSync(path.join(__dirname, '../public/index.html'), 'utf8');
+  const dom = new JSDOM(html);
+  t.after(() => dom.window.close());
+  const lib = new JSDOM('<body></body>', { runScripts: 'outside-only' });
+  t.after(() => lib.window.close());
+  lib.window.eval(fs.readFileSync(path.join(__dirname, '../public/i18n-phrases.js'), 'utf8'));
+  const norm = s => String(s).replace(/\s+/g, ' ').trim();
+  const known = new Set();
+  for (const [en, es] of lib.window.SF_PHRASES) { known.add(norm(en)); known.add(norm(es)); }
+  const esc = str => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const templates = lib.window.SF_PATTERNS.flatMap(([en, es]) => [en, es]).map(tpl => new RegExp('^' + esc(norm(tpl)).replace(/\\\{n\\\}/g, '([\\d.,]+)').replace(/\\\{t\\\}/g, '(.+?)') + '$'));
+  // Nombres propios, cifras de la vitrina y datos técnicos que se muestran igual en los dos idiomas.
+  const SAME = /^(SteamFarmer|SteamID64|AppID|PostgreSQL|Gaussian|ASF 2h Rule|Native Protocol|Box-Muller \+ DB|2FA Quick-Sell|SteamHunters Curve|Anti-Collision|ES · Español|EN · English|OLED: OFF|0 pts|0 cards|\+2,840 Hours|3\/5 Cards|100% Base ★|STEAM CLOUD \(APPID 760\)|\d{2} \w{3} \d{4}|AppID \d+ — .+|id\d+ · .+|🎯 SteamHunters ↗|📊 Guide ↗|🏆 AStats ↗|GitHub \(.+\) ↗|e\.g\. AFK 24\/7|https:\/\/discord\.com.+|America\/Montevideo|SteamFarmer · Control Room)$/;
+  const SKIP = 'script,style,code,pre,textarea,[data-i18n],[data-no-translate]';
+  const missing = new Set();
+  const check = text => { const k = norm(text); if (/[A-Za-zÁÉÍÓÚáéíóúñ]{3}/.test(k) && !SAME.test(k) && !known.has(k) && !templates.some(re => re.test(k))) missing.add(k); };
+  const doc = dom.window.document, walker = doc.createTreeWalker(doc.body, 4);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) if (n.parentElement && !n.parentElement.closest(SKIP)) check(n.nodeValue);
+  for (const el of doc.querySelectorAll('[placeholder],[title]')) if (!el.closest(SKIP)) for (const a of ['placeholder', 'title']) if (el.hasAttribute(a)) check(el.getAttribute(a));
+  assert.deepEqual([...missing], [], 'add these texts to public/i18n-phrases.js');
+});
+
+test('achievement list keeps its rows at natural height so the list scrolls instead of clipping', async () => {
+  const css = fs.readFileSync(path.join(__dirname, '../public/design.css'), 'utf8');
+  assert.match(css, /\.ach-list\s*>\s*\*\s*\{\s*flex-shrink:\s*0\s*!important;\s*\}/, 'children of the flex list must not shrink');
+  assert.match(css, /\.ach-table-wrap\s*\{\s*flex:\s*0 0 auto\s*!important;\s*\}/);
+  assert.doesNotMatch(css, /max-height:\s*520px/, 'no inner scroll cap that traps the wheel');
+});
+
+test('queue manager on a job card stays open after the card is redrawn and offers skip and move-to-end', async t => {
+  const w = ui(t, () => ({ accounts: [], presets: [], timezone: 'UTC' }));
+  const d = w.document;
+  for (const id of ['schedDashboardGameSelect']) assert.ok(d.getElementById(id));
+  const soon = n => new Date(Date.now() + n * 3600000).toISOString();
+  const job = { appid: 550, totalCount: 5, completedCount: 1, failedCount: 0, skippedCount: 0, spacing: 'platinum', nextRunAt: soon(1), upcomingQueue: [1, 2, 3].map(n => ({ apiname: 'A' + n, name: 'Logro ' + n, runAt: soon(n) })), maxPerDay: 2, consecutiveFailures: 0 };
+  const account = { id: 'a', games: [550], gameNames: { 550: 'L4D2' }, cardDropGames: [], activeTimedJobs: [job], timedJobsNeedingRetry: [] };
+  w.testUI.renderJobs(account);
+  let manage = d.querySelector('.sched-queue-manage');
+  assert.ok(manage, 'queue manager rendered');
+  assert.equal(manage.open, false, 'closed by default to keep the card short');
+  assert.equal(manage.querySelectorAll('.sched-queue-row').length, 3);
+  assert.equal(manage.querySelectorAll('button[title]').length >= 3, true, 'skip (and move) buttons carry tooltips instead of long text');
+  manage.open = true;
+  manage.dispatchEvent(new w.Event('toggle'));
+  w.testUI.renderJobs(account);
+  assert.equal(d.querySelector('.sched-queue-manage').open, true, 'redraw keeps the manager open');
 });

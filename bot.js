@@ -43,9 +43,6 @@ const {
   buildDonorRealisticSchedule,
   buildRealisticPlatinumSchedule,
   TimedModificationManager,
-  findOrListLeaderboards,
-  getLeaderboardEntries,
-  uploadLeaderboardScore,
   fetchUnownedGameSchema,
   getLivePlayerCount,
   DEFAULT_32_FREE_APPIDS,
@@ -320,6 +317,10 @@ function createApp(options = {}) {
     onItemFailed: (accountId, failedAppId, item, error) => {
       const acc = cfg.accounts.find(a => a.id === accountId);
       pushNotify(accountId, { title: '⚠️ Falló un logro programado', body: `${item?.name || item?.apiname || 'Logro'} · ${acc?.gameNames?.[failedAppId] || `AppID ${failedAppId}`}. Podés reintentarlo desde el panel.`, url: '/' }, { tag: `job-failed-${failedAppId}`, throttleMs: 10 * 60000, urgency: 'high' }).catch(() => {});
+    },
+    onJobStalled: (accountId, stalledAppId, job) => {
+      const acc = cfg.accounts.find(a => a.id === accountId);
+      pushNotify(accountId, { title: '⏸️ Programa pausado por errores', body: `${acc?.gameNames?.[stalledAppId] || `AppID ${stalledAppId}`}: ${job?.consecutiveFailures || 3} fallos seguidos. Revisalo en el panel y reanudalo cuando quieras.`, url: '/' }, { tag: `job-stalled-${stalledAppId}`, throttleMs: 30 * 60000, urgency: 'high' }).catch(() => {});
     },
     onJobCompleted: (accountId, finishedAppId) => {
       const acc = cfg.accounts.find(a => a.id === accountId);
@@ -1228,7 +1229,7 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
         data = await readBody(req);
       }
       if(['/api/achievement/progress-preview','/api/achievement/float-progress-preview','/api/achievement/float-search','/api/audit/residue','/api/audit/residue/fix','/api/restore-points','/api/achievement/shared-progress-preview','/api/achievement/unlock','/api/achievement/change-preview','/api/achievement/change','/api/achievement/changes','/api/achievement-experiment','/api/stats','/api/achievement/import','/api/achievement/undo','/api/achievement/bulk-apps'].includes(url.pathname)){try{releaseResource=budget.acquire('heavy');}catch(e){if(!data?.directApply&&!['/api/achievement/change','/api/achievement/changes','/api/stats','/api/achievement/undo','/api/achievement/bulk-apps'].includes(url.pathname))throw e;}}
-      else if(['/api/search','/api/game-requirements','/api/achievement/percentages','/api/claim-free','/api/achievement/history','/api/achievement/timed','/api/achievement/backlog','/api/achievement/export','/api/achievement/analytics','/api/achievement/copy-timings','/api/cards/inventory','/api/cards/estimate','/api/cards/sell','/api/badges/craft','/api/cluster/status','/api/cluster/action','/api/game/inspect-start','/api/game/inspect-stop','/api/points/claim-daily','/api/account/claim-free-pack','/api/account/toggle-privacy','/api/account/loyalty-summary'].includes(url.pathname)||/^\/api\/games\/\d+\/(live-players|leaderboards|donor-schema)$/.test(url.pathname))releaseResource=budget.acquire('small');
+      else if(['/api/search','/api/game-requirements','/api/achievement/percentages','/api/claim-free','/api/achievement/history','/api/achievement/timed','/api/achievement/backlog','/api/achievement/export','/api/achievement/analytics','/api/achievement/copy-timings','/api/cards/inventory','/api/cards/estimate','/api/cards/sell','/api/badges/craft','/api/cluster/status','/api/cluster/action','/api/game/inspect-start','/api/game/inspect-stop','/api/points/claim-daily','/api/account/claim-free-pack','/api/account/toggle-privacy','/api/account/loyalty-summary'].includes(url.pathname)||/^\/api\/games\/\d+\/(live-players|donor-schema)$/.test(url.pathname))releaseResource=budget.acquire('small');
       if (url.pathname === '/api/panel/logout' && req.method === 'POST') {
         for (const [id, a] of attempts) if (a.owner === token) cancelAttempt(id);
         sessions.delete(token);
@@ -1950,6 +1951,7 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
             spacing:'copied',
             order:'copied',
             stealth,
+            maxPerDay:Math.trunc(Number(data.maxPerDay)||0),
             pausedByCollision:Boolean(st.isCollisionPaused),
             executeItem:makeTimedItemExecutor(acc.id,id,stealth)
           });
@@ -1990,6 +1992,7 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
           spacing:'copied',
           order:'copied',
           stealth,
+          maxPerDay:Math.trunc(Number(data.maxPerDay)||0),
           pausedByCollision:Boolean(st.isCollisionPaused),
           executeItem:makeTimedItemExecutor(acc.id,id,stealth)
         });
@@ -2539,40 +2542,6 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
           return json(res, 400, { success: false, error: err.message });
         }
       }
-      const gameLbMatch = url.pathname.match(/^\/api\/games\/(\d+)\/leaderboards$/);
-      if((url.pathname==='/api/leaderboards'||gameLbMatch)&&req.method==='GET'){
-        const id=appId(gameLbMatch ? gameLbMatch[1] : url.searchParams.get('appid'));
-        const name=text(url.searchParams.get('name')||'',128);
-        if(url.searchParams.get('accountId')==='demo'||!cfg.accounts.length){
-          return json(res,200,await findOrListLeaderboards(null,id,{name}));
-        }
-        const acc=getAccount(req,url),client=clients.get(acc.id);
-        return json(res,200,await findOrListLeaderboards(client,id,{name}));
-      }
-      if(url.pathname==='/api/leaderboards/entries'&&req.method==='GET'){
-        const id=appId(url.searchParams.get('appid'));
-        const leaderboardId=Number(url.searchParams.get('leaderboardId'))||101;
-        const dataRequest=Number(url.searchParams.get('dataRequest'))||0;
-        if(url.searchParams.get('accountId')==='demo'||!cfg.accounts.length){
-          return json(res,200,await getLeaderboardEntries(null,id,leaderboardId,{dataRequest,steamId64:'76561198000000000',personaName:'Demo Player'}));
-        }
-        const acc=getAccount(req,url),st=stateFor(acc.id),client=clients.get(acc.id);
-        return json(res,200,await getLeaderboardEntries(client,id,leaderboardId,{dataRequest,steamId64:st.steamId64||acc.mySteamID||'',personaName:st.profileName||acc.name||''}));
-      }
-      if(url.pathname==='/api/leaderboards/upload'&&req.method==='POST'){
-        const acc=getAccount(req,url,data),st=stateFor(acc.id),client=clients.get(acc.id),identity=client?.steamID?.toString();
-        if(!isAuthorizedAccount(acc)||!st.connected||!st.tokenAccountMatches||st.isCollisionPaused||!identity||identity!==st.steamId64)throw fail('Uploading leaderboard scores requires the available connected main Steam account.',409);
-        rate(`lb-upload:${acc.id}`,15,60000);
-        const id=appId(data.appid);
-        const leaderboardId=Number(data.leaderboardId)||101;
-        const result=await uploadLeaderboardScore(client,id,leaderboardId,data.score,{
-          scoreMethod:data.scoreMethod,
-          stealth:Boolean(data.stealth),
-          steamId64:identity,
-          personaName:st.profileName||acc.name||'SteamFarmer Player'
-        });
-        return json(res,200,result);
-      }
       if(url.pathname==='/api/achievement/backlog'&&req.method==='GET'){
         if(url.searchParams.get('accountId')==='demo')return json(res,200,{platinumBacklog:[],autoChainBacklog:true});
         const acc=getAccount(req,url);
@@ -2721,6 +2690,13 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
           farming(acc,true);
           return json(res,200,{...timedManager.status(acc.id,id),...rNow});
         }
+        if(data.action==='skip_item'||data.action==='move_item_end'){
+          const apiname=text(String(data.apiname||''),256);
+          if(!apiname)throw fail('Elegí el logro de la cola.',400);
+          const r=data.action==='skip_item'?timedManager.skipItem(acc.id,id,apiname):timedManager.moveItemToEnd(acc.id,id,apiname);
+          farming(acc,true);
+          return json(res,r.ok?200:409,{...timedManager.status(acc.id,id),...r});
+        }
         if(data.action==='retry_failed'){
           const rRetry=timedManager.retryFailed(acc.id,id);
           farming(acc,true);
@@ -2784,7 +2760,8 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
           enableWarmup,simulateAfkPauses,skipDateSpecific,simulateOffDays,enableStatRamping,maxItems,
           amount:Number(data.amount)||5,
           units:['seconds','minutes','hours'].includes(data.units)?data.units:'minutes',
-          spacing,order,stealth
+          spacing,order,stealth,
+          maxPerDay:Math.trunc(Number(data.maxPerDay)||0)
         };
         if(data.action==='preview'){
           const plan=timedManager.createPlan(planOptions);
@@ -2832,6 +2809,7 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
             plannedPlaytimeHours:meta.plannedPlaytimeHours||null,
             pacingMode:plat.pacingMode||pacingMode,
             summaryTextEs:meta.summaryTextEs||null,
+            summaryTextEn:meta.summaryTextEn||null,
             ...(hltbData?{hltb:hltbData}:{}),
             queue:previewQueue
           });

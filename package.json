@@ -1,6 +1,6 @@
 {
   "name": "steam-farmer",
-  "version": "3.0.0",
+  "version": "3.1.0",
   "private": true,
   "description": "Personal Steam session dashboard with verified achievement and statistics management",
   "engines": {
