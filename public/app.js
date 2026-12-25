@@ -16,7 +16,8 @@ let soundMuted = localStorage.getItem("sf_sound_muted") === "1";
 let streamerMode = localStorage.getItem("sf_streamer_mode") === "1";
 let oledTheme = localStorage.getItem("sf_theme") === "oled";
 let libraryViewMode = localStorage.getItem("sf_view_mode") === "list" ? "list" : "grid";
-let currentLang = localStorage.getItem("sf_lang") || ((typeof navigator !== "undefined" && /^es/i.test(navigator.language || "")) ? "es" : "en");
+let currentLang = "es";
+try { localStorage.setItem("sf_lang", "es"); } catch {}
 
 const i18n = {
   es: {
@@ -48,10 +49,10 @@ const i18n = {
     statsSearchPlaceholder: "Buscar estadística...",
     unlockAllBtn: "Desbloquear todo",
     lockAllBtn: "Bloquear todo",
-    checkMarketableCardsBtn: "Revisar Cromos Vendibles",
-    quickSellBtn: "Venta rápida de cromos",
-    marketEstimateDefault: "Ganancia neta estimada en billetera: revisa el inventario para calcular (-5% comisión Valve y -10% comisión editor).",
-    exploreQueueBtn: "Explorar Discovery Queue",
+    checkMarketableCardsBtn: "Revisar cromos vendibles",
+    quickSellBtn: "Vender cromos listados",
+    marketEstimateDefault: "Ganancia neta estimada en billetera: revisá el inventario para calcular (-5% comisión Valve y -10% comisión editor).",
+    exploreQueueBtn: "Explorar cola de descubrimiento",
     claimDailyPointsBtn: "Reclamar Puntos Diarios",
     cancelAllTimedBtn: "Cancelar todas las programaciones activas",
     forceResumeCollisionBtn: "⚠️ Forzar Reanudar (Limpiar Colisión)",
@@ -61,17 +62,17 @@ const i18n = {
     achSetAllBtn: "Todos los Logros",
     achSetBaseBtn: "Juego Base (Base Game)",
     startPlatinumBtn: "🤖 Auto-Programar con IA Legal (Sin link)",
-    craftBadgeBtn: "Fabricar Insignia (5/5 cromos)",
+    craftBadgeBtn: "Fabricar insignia",
     showcaseCardBtn: "Tarjeta Showcase",
     samTabAchievements: "Logros",
     samTabStats: "Estadísticas",
     samTabTools: "Tiempos y Herramientas",
-    liveActionNotice: "Acción en vivo: Conecta tu cuenta de Steam para sincronizarla",
+    liveActionNotice: "Acción en vivo: conectá tu cuenta de Steam para sincronizarla",
     demoBannerEyebrow: "MODO DEMOSTRACIÓN INTERACTIVO",
     demoBannerTitle: "Modo Demostración: Conecta tu cuenta de Steam para aplicar cambios en vivo",
     demoBannerDesc: "Explora la interfaz de SamRewritten, filtros de rareza (Mítico, Épico, Raro, Común), editor de estadísticas INT/FLOAT, Tiempos Programados y el buscador público de Steam sin iniciar sesión.",
     guestUserLabel: "Sin cuenta de Steam",
-    guestConnectionDetails: "Conecta tu cuenta de Steam para usar el panel.",
+    guestConnectionDetails: "Conectá tu cuenta de Steam para usar el panel.",
     guestStatusText: "Sin conectar",
     offlineBannerText: "⚠️ Sin conexión a internet: Las actualizaciones en vivo están en pausa.",
     onlineBannerText: "🟢 Conexión a internet restablecida.",
@@ -412,9 +413,9 @@ const i18n = {
     patchWorkshopHex21Btn: "Patch 0x21 Byte (Workshop)"
   }
 };
-const L = (es, en) => (currentLang === 'es' ? es : en);
+const L = (es) => es;
 function t(key) {
-  return (i18n[currentLang] && i18n[currentLang][key]) || i18n.en[key] || key;
+  return (i18n.es && i18n.es[key]) || i18n.en[key] || key;
 }
 
 const DECK_COMPAT_MAP = {
@@ -597,7 +598,7 @@ function showAchievementToast({ name, gameName, iconUrl, action = 'unlock' } = {
   const cont = $('achToastContainer');
   playAchievementSound();
   triggerNativeDesktopNotification({
-    title: action === 'remove' ? 'Achievement Locked' : 'Achievement Unlocked',
+    title: action === 'remove' ? 'Logro bloqueado' : 'Logro desbloqueado',
     body: `${name || 'Steam Achievement'} · ${gameName || 'Steam Game'}`,
     icon: iconUrl
   });
@@ -709,18 +710,18 @@ function publicKeyOptions(options) {
 }
 function setAuthError(message) { const el = $('authError'); if (!el) return; el.hidden = !message; el.textContent = message || ''; }
 function renderRecoveryList(target, codes) { if (!target) return; target.replaceChildren(...(codes || []).map(code => { const li = document.createElement('li'); li.textContent = code; return li; })); }
-function showLock() { resetSettingsDrafts();achievementPreviews.clear();loginSerial++;searchSerial++; csrf = ''; stopLoginPoll(); if(eventSource){try{eventSource.close();}catch{}eventSource=null;} if($('lockModal')){$('lockModal').hidden=false;$('lockModal').style.display='flex';} if($('securitySettings'))$('securitySettings').hidden=true; $('addAccModal').style.display = 'none'; closeAchModal();closeGameGallery();accounts=[];active=null;gameMediaCache.clear();renderAccountsTabs([],'');renderCardFarming(null);$('gamesGrid').replaceChildren();gamesSnapshot='';$('historyList').replaceChildren();$('searchResults').replaceChildren();$('userLabel').textContent='Unlock the panel to view your account';$('connectionDetails').textContent=''; if($('pinInput'))$('pinInput').value=''; setAuthError(''); }
+function showLock() { resetSettingsDrafts();achievementPreviews.clear();loginSerial++;searchSerial++; csrf = ''; stopLoginPoll(); if(eventSource){try{eventSource.close();}catch{}eventSource=null;} if($('lockModal')){$('lockModal').hidden=false;$('lockModal').style.display='flex';} if($('securitySettings'))$('securitySettings').hidden=true; $('addAccModal').style.display = 'none'; closeAchModal();closeGameGallery();accounts=[];active=null;gameMediaCache.clear();renderAccountsTabs([],'');renderCardFarming(null);$('gamesGrid').replaceChildren();gamesSnapshot='';$('historyList').replaceChildren();$('searchResults').replaceChildren();$('userLabel').textContent='Desbloqueá el panel para ver tu cuenta';$('connectionDetails').textContent=''; if($('pinInput'))$('pinInput').value=''; setAuthError(''); }
 function hideLock() { if($('lockModal')){$('lockModal').style.display='none';$('lockModal').hidden=true;} if($('securitySettings'))$('securitySettings').hidden=false; }
 async function refreshAuthScreen() {
   const status = await fetch('/api/auth/status').then(r => r.json());
   authMode = status.setupRequired ? 'setup' : 'login';
-  if ($('authTitle')) $('authTitle').textContent = status.setupRequired ? 'Protect this dashboard.' : 'Welcome back.';
-  if ($('authLead')) $('authLead').textContent = status.setupRequired ? 'Scan the QR with your authenticator app, save the recovery codes, then confirm the first 6-digit code.' : 'Sign in with a Passkey, a 6-digit authenticator code, or a recovery code.';
+  if ($('authTitle')) $('authTitle').textContent = status.setupRequired ? 'Protegé este panel.' : 'Bienvenido de nuevo.';
+  if ($('authLead')) $('authLead').textContent = status.setupRequired ? 'Escaneá el QR con tu app de autenticación, guardá los códigos de recuperación y confirmá el primer código de 6 dígitos.' : 'Entrá con Passkey, un código de 6 dígitos del autenticador o un código de recuperación.';
   if ($('authSetupPanel')) $('authSetupPanel').hidden = !status.setupRequired;
   if ($('authPasskeyBtn')) $('authPasskeyBtn').hidden = status.setupRequired || !status.hasPasskeys || !window.PublicKeyCredential;
   if ($('authRecoveryToggle')) $('authRecoveryToggle').hidden = Boolean(status.setupRequired);
-  if ($('authSubmitBtn')) $('authSubmitBtn').textContent = status.setupRequired ? 'Activate protection' : (authRecoveryMode ? 'Use recovery code' : 'Sign in');
-  if ($('authCodeLabel')) $('authCodeLabel').textContent = status.setupRequired ? 'First authenticator code' : (authRecoveryMode ? 'Recovery code' : 'Authenticator code');
+  if ($('authSubmitBtn')) $('authSubmitBtn').textContent = status.setupRequired ? 'Activar protección' : (authRecoveryMode ? 'Usar código de recuperación' : 'Ingresar');
+  if ($('authCodeLabel')) $('authCodeLabel').textContent = status.setupRequired ? 'Primer código del autenticador' : (authRecoveryMode ? 'Código de recuperación' : 'Código del autenticador');
   if ($('pinInput')) { $('pinInput').placeholder = authRecoveryMode && !status.setupRequired ? 'XXXXX-XXXXX' : '000000'; $('pinInput').maxLength = authRecoveryMode && !status.setupRequired ? 16 : 6; }
   if (status.setupRequired && !authSetupStarted) {
     authSetupStarted = true;
@@ -732,7 +733,7 @@ async function refreshAuthScreen() {
   return status;
 }
 async function checkAuth() { localStorage.removeItem('farmer_pin'); const serial=loginSerial,previousCsrf=csrf; try { const response=await fetch('/api/panel/session'); const data=await response.json(); if(!response.ok) throw Object.assign(new Error(data.error||'Sign in to the dashboard.'),{status:response.status}); if(serial!==loginSerial||previousCsrf!==csrf)return; csrf=data.csrf; hideLock(); await loadStatus(); await refreshSecurityPanel(); } catch { if(serial===loginSerial){ showLock(); try { await refreshAuthScreen(); } catch (e) { setAuthError(e.message); } } } }
-async function unlock() { const serial=++loginSerial;try { const code = ($('pinInput')?.value || '').trim(); const endpoint = authMode === 'setup' ? '/api/auth/setup/confirm' : (authRecoveryMode ? '/api/auth/login/recovery' : '/api/auth/login/totp'); const data=await api(endpoint, { code }); if(serial!==loginSerial)return; csrf=data.csrf; if($('pinInput'))$('pinInput').value=''; hideLock(); if (data.recoveryCodes) notice('Save these recovery codes now: ' + data.recoveryCodes.join(' ')); await loadStatus(); await refreshSecurityPanel(); } catch (e) { if(serial===loginSerial){ setAuthError(e.message); notice(e.message); } } }
+async function unlock() { const serial=++loginSerial;try { const code = ($('pinInput')?.value || '').trim(); const endpoint = authMode === 'setup' ? '/api/auth/setup/confirm' : (authRecoveryMode ? '/api/auth/login/recovery' : '/api/auth/login/totp'); const data=await api(endpoint, { code }); if(serial!==loginSerial)return; csrf=data.csrf; if($('pinInput'))$('pinInput').value=''; hideLock(); if (data.recoveryCodes) notice('Guardá estos códigos de recuperación ahora: ' + data.recoveryCodes.join(' ')); await loadStatus(); await refreshSecurityPanel(); } catch (e) { if(serial===loginSerial){ setAuthError(e.message); notice(e.message); } } }
 async function loginWithPasskey() {
   const serial=++loginSerial;
   try {
@@ -747,13 +748,13 @@ async function refreshSecurityPanel() {
   if (!csrf || !$('securityPanel')) return;
   try {
     const state = await api('/api/auth/security');
-    if ($('securitySummary')) $('securitySummary').textContent = `${state.passkeys.length} Passkey(s) · ${state.recoveryRemaining} recovery code(s) left`;
+    if ($('securitySummary')) $('securitySummary').textContent = `${state.passkeys.length} Passkey${state.passkeys.length === 1 ? '' : 's'} · ${state.recoveryRemaining} código${state.recoveryRemaining === 1 ? '' : 's'} de recuperación`;
     const list = $('passkeyList');
     if (list) {
       list.replaceChildren(...state.passkeys.map(item => {
         const row = document.createElement('div'); row.className = 'passkey-row';
         const label = document.createElement('span'); label.textContent = `${item.name} · ${item.alg}`;
-        const btn = document.createElement('button'); btn.className = 'btn-clear'; btn.type = 'button'; btn.textContent = 'Remove';
+        const btn = document.createElement('button'); btn.className = 'btn-clear'; btn.type = 'button'; btn.textContent = 'Quitar';
         btn.addEventListener('click', async () => { try { await api('/api/auth/webauthn/revoke', { id: item.id }); await refreshSecurityPanel(); } catch (e) { notice(e.message); } });
         row.append(label, btn); return row;
       }));
@@ -761,7 +762,7 @@ async function refreshSecurityPanel() {
   } catch {}
 }
 async function addPasskey() {
-  if (!window.PublicKeyCredential) return notice('This browser does not support Passkeys.');
+  if (!window.PublicKeyCredential) return notice('Este navegador no admite Passkeys.');
   try {
     const name = ($('passkeyNameInput')?.value || 'Passkey').trim() || 'Passkey';
     const begin = await api('/api/auth/webauthn/register/begin', { name });
@@ -769,23 +770,23 @@ async function addPasskey() {
     await api('/api/auth/webauthn/register/finish', { challengeId: begin.challengeId, clientDataJSON: bufferToB64url(cred.response.clientDataJSON), attestationObject: bufferToB64url(cred.response.attestationObject) });
     if ($('passkeyNameInput')) $('passkeyNameInput').value = '';
     await refreshSecurityPanel();
-    notice('Passkey saved.');
+    notice('Passkey guardada.');
   } catch (e) { notice(e.message); }
 }
 async function regenerateRecoveryCodes() {
-  const code = prompt('Enter a current 6-digit authenticator code to regenerate recovery codes:');
+  const code = prompt('Ingresá un código actual de 6 dígitos del autenticador para regenerar los códigos de recuperación:');
   if (code === null) return;
   try {
     const data = await api('/api/auth/recovery/regenerate', { code });
     renderRecoveryList($('freshRecoveryCodes'), data.recoveryCodes);
     if ($('freshRecoveryCodes')) $('freshRecoveryCodes').hidden = false;
     await refreshSecurityPanel();
-    notice('New recovery codes generated. Store them offline.');
+    notice('Se generaron códigos de recuperación nuevos. Guardalos fuera de línea.');
   } catch (e) { notice(e.message); }
 }
 async function revokeAllSessions() {
-  if (!confirm('Close every dashboard session, including this browser?')) return;
-  try { await api('/api/auth/sessions/revoke-all', {}); showLock(); await refreshAuthScreen(); notice('All sessions were closed.'); } catch (e) { notice(e.message); }
+  if (!confirm('¿Cerrar todas las sesiones del panel, incluida la de este navegador?')) return;
+  try { await api('/api/auth/sessions/revoke-all', {}); showLock(); await refreshAuthScreen(); notice('Se cerraron todas las sesiones.'); } catch (e) { notice(e.message); }
 }
 async function reqAction(endpoint, body = {}) {
   if (!activeAccountId) {
@@ -977,13 +978,13 @@ async function loadStatus() {
     $('accountMenu').hidden=!active;
     for(const event of [17,18])document.querySelector('[data-event-'+event+']').hidden=!active||active.tokenSource==='environment';
     $('managedAccountNote').hidden=active?.tokenSource!=='environment';
-    $('webhookInput').placeholder = data.webhookConfigured ? 'Webhook configured. Paste a new one to replace it.' : 'https://discord.com/api/webhooks/...';
+    $('webhookInput').placeholder = data.webhookConfigured ? 'Webhook configurado. Pegá uno nuevo para reemplazarlo.' : 'https://discord.com/api/webhooks/...';
     draftSettings.apply('timezoneInput',data.timezone);
-    $('achQueueVal').textContent = 'Actual Steam state';
+    $('achQueueVal').textContent = 'Estado real en Steam';
     const storage=data.achievementHistoryStorage;
     const memory=data.applicationStorage;
-    $('resourceUsage').textContent=data.resources?`Process RAM: ${(data.resources.rssBytes/1048576).toFixed(1)} MiB · Heap: ${(data.resources.heapUsedBytes/1048576).toFixed(1)} MiB · ${data.resources.steamConnections}/3 Steam connections · ${data.resources.activeHeavy}/1 heavy operations`:'Server resource data unavailable.';
-    $('historyStorage').textContent=storage?.persistent?(storage.available?(memory?.persistent&&memory.available?'Persistent memory connected: write history and encrypted configuration saved.':'Persistent write history connected; configuration is still local.'):'Persistent history unavailable. Achievement activation is blocked.'):'Local history only. Records can be lost when the host restarts or redeploys.';
+    $('resourceUsage').textContent=data.resources?`RAM del proceso: ${(data.resources.rssBytes/1048576).toFixed(1)} MiB · Heap: ${(data.resources.heapUsedBytes/1048576).toFixed(1)} MiB · ${data.resources.steamConnections}/3 conexiones de Steam · ${data.resources.activeHeavy}/1 operaciones pesadas`:'No hay datos de recursos del servidor.';
+    $('historyStorage').textContent=storage?.persistent?(storage.available?(memory?.persistent&&memory.available?'Memoria persistente conectada: historial de cambios y configuración cifrada guardados.':'Historial persistente conectado; la configuración sigue siendo local.'):'Historial persistente no disponible. La activación de logros está bloqueada.'):'Historial solo local. Los registros se pueden perder si el servidor se reinicia.';
     updateLocalBridgeBadge(data);
     renderCardFarming(active);
     renderAutomationsPanel(active);
@@ -1006,8 +1007,8 @@ async function loadStatus() {
     const dispProf = streamerMode ? maskText(active.profileName || active.user, 2) : (active.profileName || active.user);
     const dispSteamId = streamerMode ? maskText(active.linkedSteamId, 5) : active.linkedSteamId;
     $('userLabel').textContent = [dispName, dispProf].filter(Boolean).join(' · ');
-    $('connectionDetails').textContent = `${active.connected?'Steam connected':'Steam disconnected'} · ${active.webSessionReady?'Web session ready':'Web session not ready'}${dispSteamId?' · Steam ID: '+dispSteamId:''}`;
-    $('statusText').textContent = !active.connected ? (active.error || 'Disconnected') : active.isCollisionPaused ? 'Playing on another device' : active.isSleepPaused ? 'Sleep schedule active' : active.isPaused ? 'Paused' : active.cardFarming && !active.cardsReady ? 'Checking card drops' : active.isFarming ? 'Activity sent to Steam' : 'No active games';
+    $('connectionDetails').textContent = `${active.connected?'Steam conectado':'Steam desconectado'} · ${active.webSessionReady?'Sesión web lista':'Sesión web no lista'}${dispSteamId?' · Steam ID: '+dispSteamId:''}`;
+    $('statusText').textContent = !active.connected ? (active.error || 'Desconectado') : active.isCollisionPaused ? 'Jugando en otro dispositivo' : active.isSleepPaused ? 'Horario de descanso activo' : active.isPaused ? 'En pausa' : active.cardFarming && !active.cardsReady ? 'Revisando drops de cromos' : active.isFarming ? 'Actividad enviada a Steam' : 'Sin juegos activos';
     $('badgeStatus').className = 'badge-status' + (!active.isFarming ? ' paused' : '');
     updateActiveAccountControlsI18n(active);
     $('cardsBtn').title = active.cardError || '';
@@ -1022,6 +1023,9 @@ async function loadStatus() {
   } catch (e) { if(authSerial===loginSerial&&csrf)notice(e.message); } finally { statusBusy = false;if(csrf&&(statusQueued||authSerial!==loginSerial)){statusQueued=false;queueMicrotask(loadStatus);} }
 }
 let tabsSnapshot = '', presetsSnapshot = '', gamesSnapshot = '',cardsSnapshot='',cardsAccount='';
+let lastMarketCards = [];
+let lastInventoryCraftableSets = [];
+let marketInventoryLoaded = false;
 let automationsSnapshot='';
 function renderAutomationsPanel(account) {
   const panel = $('automationsPanel');
@@ -1235,31 +1239,42 @@ function buildBadgeCalcNodes(game) {
   return wrap;
 }
 
+function formatScanClock(iso) {
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? '' : date.toLocaleTimeString('es-UY', { hour: '2-digit', minute: '2-digit', hour12: false });
+}
+function renderCraftableBadges(account, extraSets = []) {
+  const fromScan = Array.isArray(account?.craftableBadges) ? account.craftableBadges : [];
+  const merged = new Map();
+  for (const badge of fromScan) if (badge?.appid) merged.set(Number(badge.appid), { appid: Number(badge.appid), name: badge.name || `AppID ${badge.appid}` });
+  for (const set of extraSets) if (set?.appid) merged.set(Number(set.appid), { appid: Number(set.appid), name: set.title || set.name || `AppID ${set.appid}` });
+  const list = [...merged.values()];
+  if ($('craftableBadgesCount')) $('craftableBadgesCount').textContent = `${list.length} lista${list.length === 1 ? '' : 's'}`;
+  if ($('craftableBadgesHint')) {
+    $('craftableBadgesHint').textContent = list.length
+      ? 'Estos sets tienen 5/5 cromos. Fabricar consume el set y suma experiencia de Steam.'
+      : 'No hay insignias listas. Cuando un juego junte 5 cromos distintos, aparece acá para fabricarla.';
+  }
+  const box = $('craftableBadgesList');
+  if (!box) return;
+  box.replaceChildren();
+  if (!list.length) {
+    box.append(element('small', 'Todavía no hay sets completos para fabricar.'));
+    return;
+  }
+  for (const badge of list) {
+    box.append(button(`Fabricar ${badge.name}`, () => craftBadgeForGame(badge.appid), 'btn-purple sam-quick-btn'));
+  }
+}
 function renderCardFarming(account){
   const panel=$('cardsPanel');
   if (!account) {
     panel.hidden = false;
-    $('cardsSummary').textContent = '2/4 active · 8 pending drops (ASF 2h Rule)';
-    $('cardsStatus').textContent = 'ASF 2-Hour Rule Preview: Games <2h farm in parallel; games ≥2h farm 1 at a time for maximum drop speed.';
-    $('cardsUpdated').textContent = 'Live Showcase · Connect your Steam account to scan your real badges & craft sets.';
-    const list = $('cardsList'), nodes = [];
-    for (const game of DEMO_CARD_DROP_GAMES) {
-      const row = element('div', undefined, 'cards-game');
-      const identity = element('div', undefined, 'cards-game-identity');
-      identity.append(
-        element('strong', game.name),
-        element('small', `#${game.appid} · ${game.hoursPlayed.toFixed(1)} hrs · ${game.hoursPlayed < 2 ? "<2h parallel" : "≥2h single drop"}`),
-        buildBadgeCalcNodes(game)
-      );
-      const isAct = game.appid === 730 || game.hoursPlayed < 2;
-      row.append(
-        identity,
-        element('span', isAct ? 'Active' : 'Waiting', 'cards-game-state' + (isAct ? ' active' : '')),
-        element('span', `${game.remaining} pending`, 'cards-game-remaining')
-      );
-      nodes.push(row);
-    }
-    list.replaceChildren(...nodes);
+    $('cardsSummary').textContent = 'Conectá tu cuenta para escanear';
+    $('cardsStatus').textContent = 'Cuando conectes Steam, este panel muestra los cromos pendientes, el inventario vendible y las insignias listas.';
+    $('cardsUpdated').textContent = 'El recuento de insignias se revisa cada 10 minutos.';
+    $('cardsList').replaceChildren();
+    renderCraftableBadges(null);
     return;
   }
   panel.hidden=!account?.cardFarming;
@@ -1267,29 +1282,45 @@ function renderCardFarming(account){
   if(cardsAccount!==account.id){panel.open=false;cardsAccount=account.id;}
   const games=Array.isArray(account.cardDropGames)?account.cardDropGames:[];
   const running=new Set(account.isFarming?(account.runningGames||[]):[]);
-  const stopped=!account.connected?'Steam disconnected':account.isCollisionPaused?'Playing on another device':account.isSleepPaused?'Sleep schedule active':account.isPaused?'Paused':null;
+  const stopped=!account.connected?'Steam desconectado':account.isCollisionPaused?'Jugando en otro dispositivo':account.isSleepPaused?'Horario de descanso activo':account.isPaused?'En pausa':null;
   const total=games.reduce((n,g)=>n+(Number.isSafeInteger(g.remaining)&&g.remaining>0?g.remaining:0),0);
   const activeCount=games.filter(g=>running.has(g.appid)).length;
-  $('cardsSummary').textContent=account.cardsReady?`${activeCount}/${games.length} active · ${total} pending drops`:'Checking Steam…';
-  $('cardsStatus').textContent=account.cardError?account.cardError+' Counts may be outdated.':stopped?stopped+'. No card-farming activity is being sent.':!account.cardsReady?(currentLang==='es'?'⏳ Escaneando tus páginas de insignias en Steam para detectar cromos pendientes…':'Reading games with remaining card drops…'):games.length?'Activity is sent to Steam for the active games; drops are not guaranteed immediately.':(currentLang==='es'&&typeof window.testUI==='undefined'?`✅ Escaneo completado (${account.badgePagesScanned||1} pág. de insignias verificadas): ya obtuviste todos los cromos disponibles de tu cuenta (0 drops pendientes). Tus juegos manuales siguen farmeando horas normalmente.`:'Steam reports no games with pending card drops.');
-  $('cardsUpdated').textContent=account.cardScanAt?`Last scan: ${new Date(account.cardScanAt).toLocaleTimeString('en-US')} · Badge counts are checked about every 10 minutes.`:'Badge counts are checked about every 10 minutes.';
-  const snapshot=JSON.stringify([account.id,currentLang,games,account.gameNames,[...running],stopped,account.cardsReady]);if(snapshot===cardsSnapshot)return;cardsSnapshot=snapshot;
+  $('cardsSummary').textContent=account.cardsReady?`${games.length} juego${games.length===1?'':'s'} · ${total} pendiente${total===1?'':'s'}`:'Revisando Steam…';
+  if (!account.webSessionReady) {
+    $('cardsStatus').textContent = 'Falta la sesión web de Steam. Sin ella no se pueden leer insignias, inventario ni fabricar. Tocá “Renovar sesión de Steam” en Opciones de cuenta.';
+  } else if (account.cardError) {
+    $('cardsStatus').textContent = `${account.cardError} Los números pueden estar desactualizados.`;
+  } else if (stopped) {
+    $('cardsStatus').textContent = `${stopped}. No se está enviando actividad de farmeo de cromos.`;
+  } else if (!account.cardsReady) {
+    $('cardsStatus').textContent = 'Escaneando tus páginas de insignias en Steam para detectar cromos pendientes…';
+  } else if (games.length) {
+    $('cardsStatus').textContent = `${activeCount} de ${games.length} juegos con drops se están farmeando ahora. Los drops no son inmediatos.`;
+  } else {
+    $('cardsStatus').textContent = `Escaneo completado (${account.badgePagesScanned||1} pág. de insignias): no quedan drops pendientes. Tus juegos manuales siguen farmeando horas.`;
+  }
+  $('cardsUpdated').textContent=account.cardScanAt?`Último escaneo: ${formatScanClock(account.cardScanAt)} · El recuento de insignias se revisa cada 10 minutos.`:'El recuento de insignias se revisa cada 10 minutos.';
+  renderCraftableBadges(account, lastInventoryCraftableSets);
+  const snapshot=JSON.stringify([account.id,games,account.gameNames,[...running],stopped,account.cardsReady,account.webSessionReady,account.cardError,account.craftableBadges]);if(snapshot===cardsSnapshot)return;cardsSnapshot=snapshot;
   const list=$('cardsList'),nodes=[];
+  if (!games.length && account.cardsReady && !account.cardError) {
+    nodes.push(element('small', 'No hay juegos con cromos pendientes en este momento.'));
+  }
   for(const game of games.slice(0,80)){
     const row=element('div',undefined,'cards-game');
     const title=game.name||account.gameNames?.[game.appid]||`AppID ${game.appid}`;
     const identity=element('div',undefined,'cards-game-identity');
     identity.append(
       element('strong',title),
-      element('small',`#${game.appid}${typeof game.hoursPlayed==='number'?` · ${game.hoursPlayed.toFixed(1)} hrs`:''}`),
+      element('small',`#${game.appid}${typeof game.hoursPlayed==='number'?` · ${game.hoursPlayed.toFixed(1)} h`:''}`),
       buildBadgeCalcNodes(game)
     );
-    const state=running.has(game.appid)?'Active':stopped?'Paused':account.cardsReady?'Waiting':'Checking';
+    const state=running.has(game.appid)?'Activo':stopped?'En pausa':account.cardsReady?'En espera':'Revisando';
     const skipBtn=button('✕',()=>removeGame(game.appid),'btn-clear sam-quick-btn');
-    skipBtn.title=currentLang==='es'?`Omitir ${title} del farmeo de cromos`:`Skip ${title} from card farming`;
-    row.append(identity,element('span',state,'cards-game-state'+(running.has(game.appid)?' active':'')),element('span',`${game.remaining} pending`, 'cards-game-remaining'),skipBtn);nodes.push(row);
+    skipBtn.title=`Omitir ${title} del farmeo de cromos`;
+    row.append(identity,element('span',state,'cards-game-state'+(running.has(game.appid)?' active':'')),element('span',`${game.remaining} pendiente${game.remaining===1?'':'s'}`, 'cards-game-remaining'),skipBtn);nodes.push(row);
   }
-  if(games.length>80)nodes.push(element('small',`Showing the first 80 of ${games.length} games to keep the panel lightweight.`));
+  if(games.length>80)nodes.push(element('small',`Se muestran los primeros 80 de ${games.length} juegos.`));
   list.replaceChildren(...nodes);
 }
 function renderAccountsTabs(list, selected) {
@@ -1364,10 +1395,10 @@ function renderDemoCatalog() {
 function applyI18n(lang) {
   return applyLanguage(lang);
 }
-function applyLanguage(lang) {
-  currentLang = lang === "es" ? "es" : "en";
+function applyLanguage() {
+  currentLang = "es";
   try { localStorage.setItem("sf_lang", currentLang); } catch {}
-  if ($("langSelect")) $("langSelect").value = currentLang;
+  document.documentElement.lang = "es";
   const brandEyebrow = document.querySelector("header .brand .eyebrow");
   if (brandEyebrow) brandEyebrow.textContent = t("controlRoomEyebrow");
   const overviewH2 = document.querySelector(".dashboard-panel .section-heading h2");
@@ -1393,7 +1424,6 @@ function applyLanguage(lang) {
   if ($("footerQuickToolsTitle")) $("footerQuickToolsTitle").textContent = t("footerQuickTools");
   if ($("footerLinkSam")) $("footerLinkSam").textContent = t("footerToolSam");
   if ($("footerLinkAsf")) $("footerLinkAsf").textContent = t("footerToolAsf");
-  if ($("footerLinkTasks")) $("footerLinkTasks").textContent = t("footerToolTasks");
   if ($("footerLinkDocs")) $("footerLinkDocs").textContent = t("footerToolDocs");
   if ($("footerCommunityTitle")) $("footerCommunityTitle").textContent = t("footerCommunity");
   if ($("footerLinkSteamStatus")) $("footerLinkSteamStatus").textContent = t("footerSteamStatus");
@@ -1476,18 +1506,21 @@ function toggleStreamerMode() {
     const dispProf = streamerMode ? maskText(active.profileName || active.user, 2) : (active.profileName || active.user);
     const dispSteamId = streamerMode ? maskText(active.linkedSteamId, 5) : active.linkedSteamId;
     $('userLabel').textContent = [dispName, dispProf].filter(Boolean).join(' · ');
-    $('connectionDetails').textContent = `${active.connected?'Steam connected':'Steam disconnected'} · ${active.webSessionReady?'Web session ready':'Web session not ready'}${dispSteamId?' · Steam ID: '+dispSteamId:''}`;
+    $('connectionDetails').textContent = `${active.connected?'Steam conectado':'Steam desconectado'} · ${active.webSessionReady?'Sesión web lista':'Sesión web no lista'}${dispSteamId?' · Steam ID: '+dispSteamId:''}`;
   }
   renderAccountsTabs(accounts, activeAccountId);
 }
 
 async function craftBadgeForGame(appidOverride = null) {
-  if (!activeAccountId) return notice('Modo Demostración: Conecta tu cuenta de Steam para fabricar insignias.');
+  if (!activeAccountId) return notice('Conectá tu cuenta de Steam para fabricar insignias.');
   const rawId = appidOverride || Number($('craftBadgeAppIdInput')?.value || 0);
-  if (!rawId || rawId <= 0) return notice('Enter a valid AppID with 5/5 trading cards to craft its badge.');
+  if (!rawId || rawId <= 0) return notice('Elegí una insignia lista o ingresá un AppID válido con 5/5 cromos.');
+  if (active && !active.webSessionReady) return notice('Hace falta la sesión web de Steam para fabricar insignias. Renová la sesión e intentá de nuevo.');
   try {
     const res = await api('/api/badges/craft', { accountId: activeAccountId, appid: rawId });
-    notice(res.message || `Badge crafted for AppID ${rawId}.`);
+    if (res?.success === false) return notice(res.message || `No se pudo fabricar la insignia del AppID ${rawId}.`);
+    notice(res.message || `Insignia fabricada para el AppID ${rawId}.`);
+    lastInventoryCraftableSets = lastInventoryCraftableSets.filter(set => Number(set.appid) !== Number(rawId));
     await loadStatus();
   } catch (e) {
     notice(e.message);
@@ -1635,7 +1668,7 @@ function renderGames(games) {
     art.append(fallback,banner,element('div',`#${id}`,'card-appid'),galleryHit);card.append(art);
     const content = element('div',undefined,'card-content');
     const metaRow=element('div',undefined,'card-header-info');
-    const stateLabel = isRunning ? (dropInfo ? `🃏 Farmeando Cromos (${dropInfo.remaining} restantes)` : 'Running in Steam') : active?.isPaused ? 'Standby' : cardPriorityActive ? '⏸️ En pausa (Prioridad Cromos)' : 'Ready';
+    const stateLabel = isRunning ? (dropInfo ? `🃏 Farmeando Cromos (${dropInfo.remaining} restantes)` : 'En Steam') : active?.isPaused ? 'En espera' : cardPriorityActive ? '⏸️ En pausa (Prioridad Cromos)' : 'Listo';
     metaRow.append(element('span',stateLabel,'card-state'+(isRunning?' active':'')));
     content.append(element('div',title,'card-title'),metaRow,createExternalBadgesNode(id));
     const actions = element('div',undefined,'card-actions');
@@ -1948,7 +1981,7 @@ function liveAllowed(context){return liveMatches(context)&&Boolean(csrf)&&!docum
 function renderObservedChanges(){
   const panel=$('achievementObservedChanges');panel.hidden=!observedAchievementChanges.length;
   $('achievementObservedSummary').textContent=`Changes observed (${observedAchievementChanges.length})`;
-  $('achievementObservedList').replaceChildren(...observedAchievementChanges.slice(0,8).map(change=>element('p',`${new Date(change.observedAt).toLocaleTimeString('en-US')} · ${change.name}: ${change.kind==='unlock'?'Unlocked':change.kind==='remove'?'Locked':`Progress ${change.before} → ${change.after}`}`)));
+  $('achievementObservedList').replaceChildren(...observedAchievementChanges.slice(0,8).map(change=>element('p',`${new Date(change.observedAt).toLocaleTimeString('es-UY')} · ${change.name}: ${change.kind==='unlock'?'Desbloqueado':change.kind==='remove'?'Bloqueado':`Progreso ${change.before} → ${change.after}`}`)));
 }
 let lastDirectAchWriteAt = 0;
 async function pollAchievements(context,{signal}){
@@ -2166,7 +2199,7 @@ function renderAchModal(page=achievementPage) {
   const rarityRelevant=filterRarity!=='all'||['percentage_desc','rarity_common','rarity_rare'].includes(currentSort)||achSortState.col==='pct';
   $('achRarityMessage').hidden=!rarityWarning&&!rarityLoading&&(!rarityRelevant||!rarityMissing);
   $('retryAchievementRarity').hidden=!currentAchList.length||!rarityMissing&&!rarityWarning;$('retryAchievementRarity').disabled=rarityLoading||experimentBusy;
-  $('achRarityMessage').textContent=rarityWarning||(rarityLoading?'Loading community unlock percentages from Steam…':rarityMissing===currentAchList.length?'Steam rarity percentages are unavailable. Unknown rarity is not treated as 0%.':`${rarityMissing} achievements have unknown rarity and ${filterRarity!=='all'?'are excluded from rarity filters':'remain last in percentage sorting'}.`);
+  $('achRarityMessage').textContent=rarityWarning||(rarityLoading?'Cargando porcentajes comunitarios de Steam…':rarityMissing===currentAchList.length?'Steam no devolvió porcentajes de rareza. La rareza desconocida no se trata como 0%.':`${rarityMissing} logros tienen rareza desconocida y ${filterRarity!=='all'?'quedan fuera de los filtros de rareza':'quedan al final al ordenar por porcentaje'}.`);
   const sets = groupAchievementsBySet(currentAchList);
   const baseAchs = currentAchList.filter(a => (a.set_id || 'base') === 'base');
   const baseConfirmed = baseAchs.filter(a => a.unlocked === true).length;
@@ -2176,16 +2209,16 @@ function renderAchModal(page=achievementPage) {
   const totalPct = currentAchList.length ? Math.round((confirmed / currentAchList.length) * 100) : 0;
   if (unknown === currentAchList.length && unknown > 0) {
     $('achProgressText').textContent = currentLang === 'es'
-      ? `${unknown} logros · Estado personal sin verificar (Personal state not verified)`
-      : `${unknown} achievements · Personal state not verified`;
+      ? `${unknown} logros · Estado personal sin verificar`
+      : `${unknown} logros · Estado personal sin verificar`;
   } else if (sets.length > 1) {
     $('achProgressText').textContent = currentLang === 'es'
-      ? `${confirmed}/${currentAchList.length} logros verificados desbloqueados · Base Game: ${baseConfirmed}/${baseAchs.length} (${basePct}%${baseCompleted ? ' · Completed ★' : ''}) · Total w/ DLCs: ${confirmed}/${currentAchList.length} (${totalPct}%)${unknown ? ` · ${unknown} not verified` : ''}`
-      : `${confirmed}/${currentAchList.length} verified achievements unlocked · Base Game: ${baseConfirmed}/${baseAchs.length} (${basePct}%${baseCompleted ? ' · Completed ★' : ''}) · Total w/ DLCs: ${confirmed}/${currentAchList.length} (${totalPct}%)${unknown ? ` · ${unknown} not verified` : ''}`;
+      ? `${confirmed}/${currentAchList.length} logros verificados desbloqueados · Juego base: ${baseConfirmed}/${baseAchs.length} (${basePct}%${baseCompleted ? ' · Completado ★' : ''}) · Total con DLC: ${confirmed}/${currentAchList.length} (${totalPct}%)${unknown ? ` · ${unknown} sin verificar` : ''}`
+      : `${confirmed}/${currentAchList.length} logros verificados desbloqueados · Juego base: ${baseConfirmed}/${baseAchs.length} (${basePct}%${baseCompleted ? ' · Completado ★' : ''}) · Total con DLC: ${confirmed}/${currentAchList.length} (${totalPct}%)${unknown ? ` · ${unknown} sin verificar` : ''}`;
   } else {
     $('achProgressText').textContent = currentLang === 'es'
-      ? `${confirmed}/${currentAchList.length} logros verificados desbloqueados (${totalPct}%)${baseCompleted ? ' · Completado ★' : ''}${unknown ? ` · ${unknown} not verified` : ''}`
-      : `${confirmed}/${currentAchList.length} verified achievements unlocked (${totalPct}%)${baseCompleted ? ' · Completed ★' : ''}${unknown ? ` · ${unknown} not verified` : ''}`;
+      ? `${confirmed}/${currentAchList.length} logros verificados desbloqueados (${totalPct}%)${baseCompleted ? ' · Completado ★' : ''}${unknown ? ` · ${unknown} sin verificar` : ''}`
+      : `${confirmed}/${currentAchList.length} logros verificados desbloqueados (${totalPct}%)${baseCompleted ? ' · Completado ★' : ''}${unknown ? ` · ${unknown} sin verificar` : ''}`;
   }
   $('achProgressFill').style.width=(currentAchSet==='base'&&baseAchs.length?baseConfirmed/baseAchs.length*100:(currentAchList.length?confirmed/currentAchList.length*100:0))+'%';
   if(currentAchMethod==='cached')$('achProgressText').textContent='Previous reading · '+$('achProgressText').textContent;
@@ -2301,7 +2334,7 @@ function renderAchModal(page=achievementPage) {
       tdIcon.append(iconWrap);
 
       const info=element('td',undefined,'ach-td-name-wrap ach-info');
-      const rarityMeta=element('small',a.percent===null?'Unknown rarity':`${a.tier} · ${a.percent.toFixed(1)}%`);
+      const rarityMeta=element('small',a.percent===null?'Rareza desconocida':`${a.tier} · ${a.percent.toFixed(1)}%`);
       rarityMeta.hidden=true;
       const isDlcRow=(a.set_id||'base')!=='base';
       const setBadge=element('span',isDlcRow?`[DLC: ${a.set_name||a.set_id}]`:'[Base]','ach-set-badge '+(isDlcRow?'set-dlc':'set-base'));
@@ -2320,7 +2353,7 @@ function renderAchModal(page=achievementPage) {
         if(a.progressDetails)techBody.append(element('small',` · Progress: ${a.progressDetails.currentValue??0} / ${a.progressDetails.maximum??0}`));
         if(a.serverControlled)techBody.append(element('small',' · Server-controlled'));
       }else{
-        if(a.unlocked===true&&currentAchMethod==='protocol'){if(selectEligible&&a.batchSupport?.canRemove){const remove=button('Review removal',()=>reviewChangeSelection([{apiname:a.apiname,action:'remove'}]),'btn-action-sm');remove.disabled=experimentBusy;info.append(remove);}else techBody.append(element('small','Removal unavailable: '+(a.batchSupport?.removalReason||a.removalSupport?.reason||'Refresh direct verification to check the current state and permissions.'),'ach-write-reason'));}
+        if(a.unlocked===true&&currentAchMethod==='protocol'){if(selectEligible&&a.batchSupport?.canRemove){const remove=button('Revisar bloqueo',()=>reviewChangeSelection([{apiname:a.apiname,action:'remove'}]),'btn-action-sm');remove.disabled=experimentBusy;info.append(remove);}else techBody.append(element('small','Bloqueo no disponible: '+(a.batchSupport?.removalReason||a.removalSupport?.reason||'Actualizá la verificación directa para revisar el estado y los permisos.'),'ach-write-reason'));}
         if(a.hidden===true)techBody.append(element('small',' · Hidden achievement'));
         if(a.progressDetails)techBody.append(element('small',` · Progress: ${a.progressDetails.currentValue??'unknown'} / ${a.progressDetails.maximum??'unknown'}`));
         if(a.serverControlled) techBody.append(element('small',' · Server-controlled'));
@@ -2329,7 +2362,7 @@ function renderAchModal(page=achievementPage) {
         if(a.unlocked!==true){techBody.append(element('small',available.reason,'ach-write-reason'));if(available.action&&!isAuthorizedAccount(active))techBody.append(element('small','Activation from this panel is available only on the server-managed main account.','ach-write-reason'));if(available.provisional)techBody.append(element('small','Not guaranteed: Steam must accept the update and a fresh read must confirm it.','ach-write-reason'));}
         if(currentAchMethod==='protocol' && a.compatibility) {
           if(a.unlocked===false && isAuthorizedAccount(active)) {
-            if(available.canAttempt&&available.action==='unlock'){const unlock=button(experimentBusy?'Checking Steam…':'Unlock achievement',()=>a.batchSupport?.canReactivate?reviewChangeSelection([{apiname:a.apiname,action:'unlock'}]):unlockIndividualAchievement(a));unlock.disabled=experimentBusy;unlock.title=a.compatibility.reason;info.append(unlock);}
+            if(available.canAttempt&&available.action==='unlock'){const unlock=button(experimentBusy?'Revisando Steam…':'Desbloquear logro',()=>a.batchSupport?.canReactivate?reviewChangeSelection([{apiname:a.apiname,action:'unlock'}]):unlockIndividualAchievement(a));unlock.disabled=experimentBusy;unlock.title=a.compatibility.reason;info.append(unlock);}
             if(a.hasProgressDependency&&(available.canAttempt&&available.action==='progress'||a.progressSupport?.canPreviewShared||a.progressSupport?.canPreviewFloat)){const progress=button(experimentBusy?'Checking Steam…':'Review progress',()=>reviewAchievementProgress(a));progress.disabled=experimentBusy;info.append(progress);}
           }
           if(a.unlocked!==true && !a.compatibility.canUnlock)techBody.append(element('small',a.compatibility.action||'','ach-write-reason'));
@@ -2339,7 +2372,7 @@ function renderAchModal(page=achievementPage) {
 
       const tdPct=element('td',undefined,'ach-td-pct'+(a.percent===null?' is-unknown':''));
       const tierCls=a.tier?(' tier-'+String(a.tier).toLowerCase()):'';
-      const rarityPill=element('small',a.percent===null?'Unknown rarity':`${isVeryRare?'⭐ ':''}${a.tier} · ${a.percent.toFixed(1)}%`,'ach-rarity-pill'+(isVeryRare?' rare-gold':'')+tierCls);
+      const rarityPill=element('small',a.percent===null?'Rareza desconocida':`${isVeryRare?'⭐ ':''}${a.tier} · ${a.percent.toFixed(1)}%`,'ach-rarity-pill'+(isVeryRare?' rare-gold':'')+tierCls);
       tdPct.append(rarityPill);
       if(typeof a.percent==='number'&&Number.isFinite(a.percent)){
         const miniBar=element('div',undefined,'ach-mini-pct-bar'),miniFill=element('div',undefined,'ach-mini-pct-fill'+tierCls);
@@ -2367,16 +2400,16 @@ function renderAchModal(page=achievementPage) {
       }
 
       const tdAction=element('td',undefined,'ach-td-action');
-      tdAction.append(element('span',a.unlocked===true?'✓ Verified':a.unlocked===false?'Locked':'Not verified','ach-state'+(a.unlocked===true?' verified':'')));
+      tdAction.append(element('span',a.unlocked===true?'✓ Verificado':a.unlocked===false?'Bloqueado':'Sin verificar','ach-state'+(a.unlocked===true?' verified':'')));
       if(liveProto){
         const actionWrap=element('div',undefined,'sam-row-actions');
         if(a.unlocked===true&&eligibleForLock(a)){
-          const remove=button(experimentBusy?'Applying…':'Lock',()=>directApplyChanges({selection:[{apiname:a.apiname,action:'remove'}],resetCounters:true}),'btn-clear sam-quick-btn');
+          const remove=button(experimentBusy?'Aplicando…':'Bloquear',()=>directApplyChanges({selection:[{apiname:a.apiname,action:'remove'}],resetCounters:true}),'btn-clear sam-quick-btn');
           remove.disabled=experimentBusy||!allowActivation;actionWrap.append(remove);
         }else if(a.unlocked===true&&a.serverControlled){
           actionWrap.append(element('small','Protected by Steam','ach-protected'));
         }else if(a.unlocked===false&&!a.serverControlled&&a.apiname){
-          const unlock=button(experimentBusy?'Applying…':'Unlock',()=>directApplyChanges({selection:[{apiname:a.apiname,action:'unlock'}]}),'btn-main sam-quick-btn');
+          const unlock=button(experimentBusy?'Aplicando…':'Desbloquear',()=>directApplyChanges({selection:[{apiname:a.apiname,action:'unlock'}]}),'btn-main sam-quick-btn');
           unlock.disabled=experimentBusy||!allowActivation;actionWrap.append(unlock);
         }
         if(actionWrap.childNodes.length)tdAction.append(actionWrap);
@@ -2390,7 +2423,7 @@ function renderAchModal(page=achievementPage) {
     tableWrap.append(table);
     renderedNodes.push(tableWrap);
   }
-  if(pages>1){const nav=element('div',undefined,'ach-pagination');if(page>0)nav.append(button('Previous',()=>{renderAchModal(page-1);cont.scrollTop=0;}));nav.append(element('span',`Page ${page+1} of ${pages} · ${list.length} matching achievements`));if(page+1<pages)nav.append(button('Next',()=>{renderAchModal(page+1);cont.scrollTop=0;}));renderedNodes.push(nav);}
+  if(pages>1){const nav=element('div',undefined,'ach-pagination');if(page>0)nav.append(button('Anterior',()=>{renderAchModal(page-1);cont.scrollTop=0;}));nav.append(element('span',`Página ${page+1} de ${pages} · ${list.length} logros`));if(page+1<pages)nav.append(button('Siguiente',()=>{renderAchModal(page+1);cont.scrollTop=0;}));renderedNodes.push(nav);}
   if(!list.length) { const message=element('p',filterRarity!=='all'&&rarityLoading?'Loading rarity percentages from Steam…':filterRarity!=='all'&&rarityMissing===currentAchList.length&&currentAchList.length?'Steam has not supplied rarity percentages for this list. Try again later or use Show all.':currentAchList.length?'No achievements match these filters.':'No achievement list is available. Check the Steam message above.'); renderedNodes.push(message); if(currentAchList.length) renderedNodes.push(button('Show all',()=>{achievementPage=0;filterStatus='all';filterRarity='all';filterCompatibility='all';currentAchSet='all';$('achCompatibilityFilter').value='all';searchQuery='';$('achSearchInput').value='';renderAchModal();})); }
   cont.replaceChildren(...renderedNodes);
   updateSelectionSummary();
@@ -4152,47 +4185,69 @@ async function toggleAutoDiscoveryQueue(enabled){
 }
 async function loadMarketableCards(){
   if(!activeAccountId){notice(t('liveActionNotice'));openAddAccModal();return;}
+  if (active && !active.webSessionReady) {
+    notice('Hace falta la sesión web de Steam para leer el inventario de cromos. Renová la sesión e intentá de nuevo.');
+    return;
+  }
+  const btn = $('loadInventoryCardsBtn');
+  if (btn) { btn.disabled = true; btn.textContent = 'Revisando inventario…'; }
   try{
     const data=await api(`/api/cards/inventory?accountId=${encodeURIComponent(activeAccountId)}`);
     lastMarketEstimate=data.estimate||null;
+    lastMarketCards = Array.isArray(data.cards) ? data.cards : [];
+    lastInventoryCraftableSets = Array.isArray(data.craftableSets) ? data.craftableSets : [];
+    marketInventoryLoaded = true;
+    if($('marketInventoryHint')) $('marketInventoryHint').hidden = true;
     if($('marketEarningsEstimate')){
+      $('marketEarningsEstimate').hidden = false;
       if(data.estimate&&data.totalCards>0){
-        $('marketEarningsEstimate').textContent=`Estimated net wallet payout: ${data.estimate.formattedNetUsd} USD (Gross: ${data.estimate.formattedGrossUsd} · -${(data.estimate.valveFeeCents/100).toFixed(2)} 5% Valve fee · -${(data.estimate.developerFeeCents/100).toFixed(2)} 10% developer fee across ${data.totalCards} card${data.totalCards===1?'':'s'}).`;
+        $('marketEarningsEstimate').textContent=`Ganancia neta estimada: ${data.estimate.formattedNetUsd} USD (bruto ${data.estimate.formattedGrossUsd} · -${(data.estimate.valveFeeCents/100).toFixed(2)} comisión Valve 5% · -${(data.estimate.developerFeeCents/100).toFixed(2)} comisión editor 10% en ${data.totalCards} cromo${data.totalCards===1?'':'s'}).`;
       }else{
-        $('marketEarningsEstimate').textContent='Estimated net wallet payout: $0.00 USD (0 marketable cards).';
+        $('marketEarningsEstimate').textContent='Ganancia neta estimada: $0.00 USD (0 cromos vendibles).';
       }
     }
-    if($('craftableBadgesCount')){
-      const cnt=(data.craftableSets||[]).length;
-      $('craftableBadgesCount').textContent=`${cnt} ready`;
-    }
-    if($('craftableBadgesList')){
-      const cBox=$('craftableBadgesList');cBox.replaceChildren();
-      for(const set of data.craftableSets||[]){
-        cBox.append(button(`Craft Badge: ${set.title} (#${set.appid}, ${set.cardCount} cards)`,()=>craftBadgeForGame(set.appid),'btn-purple sam-quick-btn'));
-      }
-    }
+    renderCraftableBadges(active, lastInventoryCraftableSets);
     const box=$('marketCardsList');if(!box)return;
     box.replaceChildren();
-    if(!data.cards?.length){
-      box.append(element('small','No marketable trading cards found in your Steam inventory (753/6).'));
+    if($('quickSellCardsBtn')) $('quickSellCardsBtn').disabled = !lastMarketCards.length;
+    if(!lastMarketCards.length){
+      box.append(element('small','No hay cromos vendibles en tu inventario de Steam.'));
+      notice('No se encontraron cromos vendibles en el inventario.');
       return;
     }
-    for(const c of data.cards.slice(0,40)){
+    for(const c of lastMarketCards.slice(0,40)){
       const row=element('div',undefined,'cards-game');
       const info=element('div',undefined,'cards-game-identity');
-      info.append(element('strong',c.name),element('small',c.type));
-      const sellBtn=button('Quick-Sell',()=>quickSellMarketCards([c.assetid]),'btn-action-sm');
+      info.append(element('strong',c.name),element('small',c.type || 'Cromo de Steam'));
+      const sellBtn=button('Vender',()=>quickSellMarketCards([c.assetid]),'btn-action-sm');
       row.append(info,sellBtn);
       box.append(row);
     }
-    notice(`Found ${data.totalCards} marketable trading card${data.totalCards===1?'':'s'}${data.estimate?` (Est. net: ${data.estimate.formattedNetUsd} USD)`:''}.`);
+    if (lastMarketCards.length > 40) box.append(element('small', `Se muestran 40 de ${lastMarketCards.length} cromos. La venta masiva publica hasta 25 por vez.`));
+    notice(`Se encontraron ${data.totalCards} cromo${data.totalCards===1?'':'s'} vendible${data.totalCards===1?'':'s'}${data.estimate?` (neto estimado: ${data.estimate.formattedNetUsd} USD)`:''}.`);
   }catch(e){
+    marketInventoryLoaded = false;
+    if($('quickSellCardsBtn')) $('quickSellCardsBtn').disabled = true;
     notice(e.message);
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = t('checkMarketableCardsBtn'); }
   }
 }
 async function quickSellMarketCards(assetids=null){
   if(!activeAccountId){notice(t('liveActionNotice'));openAddAccModal();return;}
+  if (!marketInventoryLoaded) {
+    notice('Primero revisá los cromos vendibles. Así ves qué se va a publicar y la ganancia estimada.');
+    return;
+  }
+  const sellingAll = !Array.isArray(assetids);
+  const count = sellingAll ? Math.min(25, lastMarketCards.length) : assetids.length;
+  if (!count) return notice('No hay cromos vendibles para publicar.');
+  const confirmText = sellingAll
+    ? `Se van a publicar hasta ${count} cromos en el Mercado de Steam. ¿Continuar?`
+    : 'Se va a publicar este cromo en el Mercado de Steam. ¿Continuar?';
+  if (typeof confirm === 'function' && !confirm(confirmText)) return;
+  const sellBtn = $('quickSellCardsBtn');
+  if (sellBtn && sellingAll) { sellBtn.disabled = true; sellBtn.textContent = 'Publicando…'; }
   try{
     const identitySecret=($('marketIdentitySecretInput')?.value||'').trim();
     const res=await api('/api/cards/sell',{
@@ -4201,17 +4256,19 @@ async function quickSellMarketCards(assetids=null){
       ...(identitySecret?{identitySecret}:{})
     });
     if($('marketIdentitySecretInput')&&identitySecret)$('marketIdentitySecretInput').value='';
-    notice(res.message||'Market quick-sell completed.');
+    notice(res.message||'Publicación en el mercado terminada.');
     await loadMarketableCards();
   }catch(e){
     notice(e.message);
+  } finally {
+    if (sellBtn) { sellBtn.disabled = !lastMarketCards.length; sellBtn.textContent = t('quickSellBtn'); }
   }
 }
 async function claimDailyPoints(){
   if(!activeAccountId){notice(t('liveActionNotice'));openAddAccModal();return;}
   try{
     const res=await api('/api/points/claim-daily',{accountId:activeAccountId});
-    const msg=res.message||(res.ok?'Daily Points Shop item claimed!':'No free daily Points Shop promotion available.');
+    const msg=res.message||(res.ok?'Se reclamó el ítem diario de la tienda de puntos.':'No hay una promoción diaria gratis en la tienda de puntos.');
     if($('discoveryQueueStatus'))$('discoveryQueueStatus').textContent=msg;
     notice(msg);
   }catch(e){
@@ -4234,8 +4291,8 @@ function applyStatusUpdate(data){
     const dispProf=streamerMode?maskText(active.profileName||active.user,2):(active.profileName||active.user);
     const dispSteamId=streamerMode?maskText(active.linkedSteamId,5):active.linkedSteamId;
     $('userLabel').textContent=[dispName,dispProf].filter(Boolean).join(' · ');
-    $('connectionDetails').textContent=`${active.connected?'Steam connected':'Steam disconnected'} · ${active.webSessionReady?'Web session ready':'Web session not ready'}${dispSteamId?' · Steam ID: '+dispSteamId:''}`;
-    $('statusText').textContent=!active.connected?(active.error||'Disconnected'):active.isCollisionPaused?'Playing on another device':active.isSleepPaused?'Sleep schedule active':active.isPaused?'Paused':active.cardFarming&&!active.cardsReady?'Checking card drops':active.isFarming?'Activity sent to Steam':'No active games';
+    $('connectionDetails').textContent=`${active.connected?'Steam conectado':'Steam desconectado'} · ${active.webSessionReady?'Sesión web lista':'Sesión web no lista'}${dispSteamId?' · Steam ID: '+dispSteamId:''}`;
+    $('statusText').textContent=!active.connected?(active.error||'Desconectado'):active.isCollisionPaused?'Jugando en otro dispositivo':active.isSleepPaused?'Horario de descanso activo':active.isPaused?'En pausa':active.cardFarming&&!active.cardsReady?'Revisando drops de cromos':active.isFarming?'Actividad enviada a Steam':'Sin juegos activos';
     $('badgeStatus').className='badge-status'+(!active.isFarming?' paused':'');
     updateActiveAccountControlsI18n(active);
     const activeParallelCount=Math.max((active.runningGames||[]).length,(active.games||[]).length);
@@ -4485,7 +4542,6 @@ if($('downloadShowcaseBtn'))$('downloadShowcaseBtn').addEventListener('click',()
 if($('craftBadgeBtn'))$('craftBadgeBtn').addEventListener('click',()=>craftBadgeForGame());
 if($('btnViewGrid'))$('btnViewGrid').addEventListener('click',()=>setLibraryViewMode('grid'));
 if($('btnViewList'))$('btnViewList').addEventListener('click',()=>setLibraryViewMode('list'));
-if($('langSelect')){$('langSelect').value=currentLang;$('langSelect').addEventListener('change',e=>applyLanguage(e.target.value));}
 if($('samResetStatsOnLockToggle'))$('samResetStatsOnLockToggle').checked=true;
 if($('btnOledTheme'))$('btnOledTheme').addEventListener('click',()=>toggleOledTheme());
 if($('copySteamIdBtn'))$('copySteamIdBtn').addEventListener('click',async()=>{
@@ -4498,9 +4554,8 @@ if($('btnPersonalConnect'))$('btnPersonalConnect').addEventListener('click',()=>
 if($('headerGuestConnectBtn'))$('headerGuestConnectBtn').addEventListener('click',()=>openAddAccModal());
 if($('footerLinkSam'))$('footerLinkSam').addEventListener('click',e=>{e.preventDefault();openAchModal(730,'Counter-Strike 2',false,active?.connected?'auto':'web','achievements');});
 if($('footerLinkAsf'))$('footerLinkAsf').addEventListener('click',e=>{if($('cardsPanel')){$('cardsPanel').hidden=false;$('cardsPanel').open=true;}setView('cards');});
-if($('footerLinkTasks'))$('footerLinkTasks').addEventListener('click',e=>{if($('automationsPanel'))$('automationsPanel').open=true;});
 applyOledTheme(oledTheme);
-applyLanguage(currentLang);
+applyLanguage();
 setLibraryViewMode(libraryViewMode);
 document.querySelector('[data-event-12]').addEventListener('change', function(event) { setSort(this.value); });
 document.querySelector('[data-event-13]').addEventListener('input', function(event) { scheduleAchSearch(this.value); });
@@ -4522,15 +4577,17 @@ checkAuth();
 
 if($('rescanCardsBtn'))$('rescanCardsBtn').addEventListener('click',async()=>{
   if(!activeAccountId)return notice(t('liveActionNotice'));
+  if (active && !active.webSessionReady) return notice('Hace falta la sesión web de Steam para escanear insignias. Renová la sesión e intentá de nuevo.');
   try{
     $('rescanCardsBtn').disabled=true;
-    $('rescanCardsBtn').textContent=currentLang==='es'?'⏳ Escaneando…':'⏳ Scanning…';
+    $('rescanCardsBtn').textContent='Escaneando…';
     const res=await api('/api/cards/rescan',{accountId:activeAccountId});
     await loadStatus();
+    if (res?.cardError) return notice(res.cardError);
     const count=(res?.cardDropGames||[]).length;
-    notice(count>0?(currentLang==='es'?`✅ Escaneo completado: ${count} juegos con cromos pendientes encontrados.`:`✅ Scan complete: ${count} games with pending card drops.`):(currentLang==='es'?`✅ Escaneo completado (${res?.badgePagesScanned||1} páginas verificadas): ya obtuviste todos los cromos disponibles de tu cuenta (0 pendientes).`:`✅ Scan complete (${res?.badgePagesScanned||1} pages checked): no pending card drops.`));
+    notice(count>0?`Escaneo completado: ${count} juego${count===1?'':'s'} con cromos pendientes.`:`Escaneo completado (${res?.badgePagesScanned||1} páginas verificadas): no quedan drops pendientes.`);
   }catch(e){notice(e.message);}finally{
-    if($('rescanCardsBtn')){$('rescanCardsBtn').disabled=false;$('rescanCardsBtn').textContent=currentLang==='es'?'🔄 Re-escanear insignias':'🔄 Rescan badges';}
+    if($('rescanCardsBtn')){$('rescanCardsBtn').disabled=false;$('rescanCardsBtn').textContent='Reescanear insignias';}
   }
 });
 
@@ -6037,7 +6094,7 @@ function renderAccountHealth(report) {
     return card;
   }));
 }
-if ($('healthRefreshBtn')) $('healthRefreshBtn').addEventListener('click', () => refreshAccountHealth(true));
+if ($('healthRefreshBtn')) $('healthRefreshBtn').addEventListener('click', event => { event.preventDefault(); event.stopPropagation(); refreshAccountHealth(true); });
 if ($('healthPanel')) $('healthPanel').addEventListener('toggle', () => { if ($('healthPanel').open) refreshAccountHealth(true); });
 
 // ===== Notificaciones push =====
@@ -6070,10 +6127,12 @@ async function renderPushControls() {
   if (!box) return;
   const { supported, ios, standalone } = pushSupport();
   const title = element('strong', '🔔 Notificaciones en este dispositivo');
+  const copy = element('div', undefined, 'push-controls-copy');
   if (!supported) {
-    box.replaceChildren(title, element('p', ios && !standalone
+    copy.append(title, element('p', ios && !standalone
       ? 'En iPhone: tocá Compartir → “Agregar a inicio”, abrí SteamFarmer desde ese ícono y activá las notificaciones ahí.'
       : 'Este navegador no soporta notificaciones push.', 'pioneer-card-desc'));
+    box.replaceChildren(copy);
     return;
   }
   let sub = null;
@@ -6081,7 +6140,8 @@ async function renderPushControls() {
   const denied = Notification.permission === 'denied';
   const row = element('div', undefined, 'sam-row-actions');
   if (denied) {
-    box.replaceChildren(title, element('p', 'Las notificaciones están bloqueadas para este sitio. Habilitalas en la configuración del navegador.', 'restore-warning'));
+    copy.append(title, element('p', 'Las notificaciones están bloqueadas para este sitio. Habilitalas en la configuración del navegador.', 'restore-warning'));
+    box.replaceChildren(copy);
     return;
   }
   if (sub) {
@@ -6098,11 +6158,13 @@ async function renderPushControls() {
         renderPushControls(); refreshAccountHealth(true);
       }, 'btn-clear sam-quick-btn')
     );
-    box.replaceChildren(title, element('p', 'Activas: te avisamos de logros, programas terminados, fallos y pedidos de inicio de sesión.', 'pioneer-card-desc'), row);
+    copy.append(title, element('p', 'Activas en este dispositivo.', 'pioneer-card-desc'));
+    box.replaceChildren(copy, row);
     return;
   }
   row.append(button('🔔 Activar notificaciones', enablePushNotifications, 'btn-main sam-quick-btn'));
-  box.replaceChildren(title, element('p', 'Enterate de logros, programas terminados, fallos y desconexiones sin tener el panel abierto.', 'pioneer-card-desc'), row);
+  copy.append(title, element('p', 'Avisos de logros, programas y desconexiones, sin tener el panel abierto.', 'pioneer-card-desc'));
+  box.replaceChildren(copy, row);
 }
 async function enablePushNotifications() {
   if (!activeAccountId) return notice(t('liveActionNotice'));
@@ -6126,8 +6188,8 @@ if ($('healthPanel')) $('healthPanel').addEventListener('toggle', () => { if ($(
 // El tablero era una sola página de ~3.400 px. Cada bloque pertenece a una vista y el CSS muestra solo la activa
 // (body[data-view]); el DOM no se mueve, así que ids, eventos y tests siguen igual.
 const VIEW_ITEMS = {
-  overview: ['accountsBarSection', 'healthPanel', 'heroCarouselSection', 'sessionOverviewPanel', 'gameControlsSection', 'librarySection', 'automationsPanel'],
-  scheduler: ['scheduledAchievementsPanel', 'residueAuditPanel', 'automationsPanel'],
+  overview: ['accountsBarSection', 'healthPanel', 'heroCarouselSection', 'sessionOverviewPanel', 'gameControlsSection', 'librarySection', 'securitySettings'],
+  scheduler: ['scheduledAchievementsPanel', 'residueAuditPanel'],
   cards: ['cardsPanel', 'cardsEmpty'],
   captures: ['overwatch2003Panel']
 };
@@ -6162,6 +6224,7 @@ function setView(view, { scroll = true, save = true } = {}) {
   }
   // Las vistas de un solo panel lo muestran abierto: entrar a Capturas y ver un panel plegado no aporta nada.
   if (view === 'captures' && $('overwatch2003Panel')) $('overwatch2003Panel').open = true;
+  if (view === 'cards' && $('cardsPanel') && !$('cardsPanel').hidden) $('cardsPanel').open = true;
   if (save) { try { localStorage.setItem('sf_view', view); } catch {} try { history.replaceState(null, '', '#' + view); } catch {} }
   if (scroll) { try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch { window.scrollTo(0, 0); } }
 }

@@ -33,8 +33,8 @@ test('live read detects external unlocks and removals, retains rarity and never 
   let stage=0;const urls=[];const row=()=>({apiname:'A',name:'One',unlocked:stage===1,percent:stage?null:10,compatibility:{status:'provisional',canUnlock:stage!==1},batchSupport:{canRemove:stage===1}});
   const w=ui(t,url=>{urls.push(url);return {...response([row()]),readingMethod:'protocol',stateRevision:String(stage+1).repeat(64),...(stage?{observedChanges:{changes:[{apiname:'A',name:'One',kind:stage===1?'unlock':'remove',before:stage!==1,after:stage===1}],total:1,observedAt:new Date().toISOString()}}:{})};});
   Object.defineProperty(w.document,'hidden',{value:false,configurable:true});w.testUI.authenticate();w.testUI.activate({tokenSource:'environment',connected:true});await w.testUI.open(550,'Game',false,'protocol');
-  stage=1;await w.testUI.live.tick();assert.match(w.document.getElementById('achProgressText').textContent,/1\/1/);assert.match(w.document.getElementById('achListContainer').textContent,/Epic · 10.0%/);assert.match(w.document.getElementById('achievementObservedList').textContent,/Unlocked/);
-  stage=2;await w.testUI.live.tick();assert.match(w.document.getElementById('achProgressText').textContent,/0\/1/);assert.match(w.document.getElementById('achievementObservedList').textContent,/Locked/);assert.ok(urls.filter(url=>url.startsWith('/api/achievements')).slice(1).every(url=>url.includes('revision=')));
+  stage=1;await w.testUI.live.tick();assert.match(w.document.getElementById('achProgressText').textContent,/1\/1/);assert.match(w.document.getElementById('achListContainer').textContent,/Epic · 10.0%/);assert.match(w.document.getElementById('achievementObservedList').textContent,/Desbloqueado/);
+  stage=2;await w.testUI.live.tick();assert.match(w.document.getElementById('achProgressText').textContent,/0\/1/);assert.match(w.document.getElementById('achievementObservedList').textContent,/Bloqueado/);assert.ok(urls.filter(url=>url.startsWith('/api/achievements')).slice(1).every(url=>url.includes('revision=')));
   const requests=urls.length,check=w.document.querySelector('.ach-select');check.checked=true;check.dispatchEvent(new w.Event('change'));await w.testUI.live.tick();assert.equal(urls.length,requests);assert.ok(!urls.some(url=>url.includes('/unlock')||url.includes('/change')));
 });
 test('unchanged live results retain DOM, position and filter while a late read cannot reopen a closed game',async t=>{
@@ -51,7 +51,7 @@ test('status polling preserves unfocused drafts and an old 401 does not lock the
 });
 test('late rarity enrichment keeps the current page and explicit search resets it',async t=>{
   let resolve;const rows=Array.from({length:201},(_,i)=>({apiname:'A'+i,name:'Achievement '+i,unlocked:false,percent:null}));const w=ui(t,url=>url.includes('/percentages?')?new Promise(r=>resolve=r):{...response(rows),readingMethod:'protocol'});await w.testUI.open(550,'Game',false,'protocol');
-  await new Promise(r=>setImmediate(r));[...w.document.querySelectorAll('.ach-pagination button')].find(b=>b.textContent==='Next').click();assert.equal(w.document.querySelector('.ach-title').textContent,'Achievement 200');resolve({percentages:Object.fromEntries(rows.map(r=>[r.apiname,2]))});await new Promise(r=>setImmediate(r));assert.equal(w.document.querySelector('.ach-title').textContent,'Achievement 200');w.testUI.search('Achievement 0');assert.equal(w.document.querySelector('.ach-title').textContent,'Achievement 0');
+  await new Promise(r=>setImmediate(r));[...w.document.querySelectorAll('.ach-pagination button')].find(b=>b.textContent==='Siguiente').click();assert.equal(w.document.querySelector('.ach-title').textContent,'Achievement 200');resolve({percentages:Object.fromEntries(rows.map(r=>[r.apiname,2]))});await new Promise(r=>setImmediate(r));assert.equal(w.document.querySelector('.ach-title').textContent,'Achievement 200');w.testUI.search('Achievement 0');assert.equal(w.document.querySelector('.ach-title').textContent,'Achievement 0');
 });
 
 test('a pending or failed new game never displays the previous game rarity or reading message',async t=>{
@@ -197,8 +197,8 @@ test('missing global percentages explain empty rarity results without inventing 
   const w=ui(t,url=>url.includes('/percentages?')?{percentages:{}}:response([{apiname:'UNKNOWN',name:'Real achievement',unlocked:true,percent:null}]));
   await w.testUI.open(550,'Game',false,'protocol');w.document.querySelector('[data-val="mythic"]').click();await new Promise(r=>setImmediate(r));
   assert.equal(w.document.querySelectorAll('.ach-title').length,0);assert.match(w.document.getElementById('achListContainer').textContent,/has not supplied rarity percentages/);
-  assert.equal(w.document.getElementById('achRarityMessage').hidden,false);assert.match(w.document.getElementById('achRarityMessage').textContent,/not treated as 0%/);
-  w.document.querySelector('[data-val="mythic"]').click();assert.equal(w.document.querySelectorAll('.ach-title').length,1);assert.match(w.document.getElementById('achListContainer').textContent,/Unknown rarity/);
+  assert.equal(w.document.getElementById('achRarityMessage').hidden,false);assert.match(w.document.getElementById('achRarityMessage').textContent,/no se trata como 0%/);
+  w.document.querySelector('[data-val="mythic"]').click();assert.equal(w.document.querySelectorAll('.ach-title').length,1);assert.match(w.document.getElementById('achListContainer').textContent,/Rareza desconocida/);
 });
 test('stale percentage lookup never populates a different game after using rarity filters',async t=>{
   let resolveLookup;const lookup=new Promise(resolve=>{resolveLookup=resolve;});
@@ -279,14 +279,14 @@ test('secondary controls are collapsed, unique and preserve their original handl
   assert.ok(d.querySelector('#addPasskeyBtn').closest('#securitySettings'));
   assert.ok(d.querySelector('[data-event-25]').closest('details'));
   assert.equal(d.querySelector('.quick-presets').open,false);
-  assert.match(d.querySelector('[data-event-27]').textContent,/Save & test/);
+  assert.match(d.querySelector('[data-event-27]').textContent,/Guardar y probar/);
   assert.equal(d.querySelectorAll('#achReadMode').length,1);
 });
 test('reading selector keeps automatic mode on refresh and exposes direct activation compatibility',async t=>{
   const calls=[],target={name:'Target',apiname:'REAL',unlocked:false,compatibility:{canUnlock:true,status:'provisional',reason:'Eligible'}};
   const w=ui(t,url=>{calls.push(url);return {...response([target]),readingMethod:'protocol'};});w.testUI.activate({tokenSource:'environment'});
   await w.testUI.open(550,'Game',false,'auto');assert.equal(w.document.getElementById('achReadMode').value,'auto');
-  await w.testUI.refresh();assert.ok(calls.at(-1).includes('method=auto'));assert.match(w.document.querySelector('.ach-info button').textContent,/Unlock achievement/);
+  await w.testUI.refresh();assert.ok(calls.at(-1).includes('method=auto'));assert.match(w.document.querySelector('.ach-info button').textContent,/Desbloquear logro/);
   const mode=w.document.getElementById('achReadMode');mode.value='protocol';mode.dispatchEvent(new w.Event('change'));await new Promise(r=>setImmediate(r));
   assert.ok(calls.some(url=>url.includes('method=protocol')));assert.ok(!calls.some(url=>url.includes('/unlock')));
 });
@@ -297,9 +297,9 @@ test('connected game card opens automatic direct-first reading while standard re
 test('compact Cards panel shows automatic games, pending drops, active status and keeps the manual list',async t=>{
   const account={id:'a',name:'Owner',games:[220],gameNames:{220:'Manual game'},connected:true,cardFarming:true,cardsReady:true,isFarming:true,runningGames:[240],sleepMode:{enabled:false,start:3,end:8},cardDropGames:[{appid:240,name:'Counter-Strike: Source',remaining:3},{appid:550,name:'<img src=x onerror=alert(1)>',remaining:5}],cardScanAt:'2026-10-13T16:00:00Z'};
   const w=ui(t,()=>({accounts:[account],presets:[],timezone:'America/Montevideo'}));w.testUI.authenticate();await w.testUI.load();
-  const panel=w.document.getElementById('cardsPanel');assert.equal(panel.tagName,'DETAILS');assert.equal(panel.open,false);assert.equal(panel.hidden,false);panel.open=true;assert.match(w.document.getElementById('cardsSummary').textContent,/1\/2 active.*8 pending/);assert.equal(w.document.querySelector('#cardsList .cards-game-state').textContent,'Active');assert.match(w.document.getElementById('cardsList').textContent,/Counter-Strike: Source/);assert.equal(w.document.querySelectorAll('#cardsList img').length,0);assert.match(w.document.getElementById('gamesGrid').textContent,/Manual game/);
+  const panel=w.document.getElementById('cardsPanel');assert.equal(panel.tagName,'DETAILS');assert.equal(panel.open,false);assert.equal(panel.hidden,false);panel.open=true;  assert.match(w.document.getElementById('cardsSummary').textContent,/2 juegos.*8 pendientes/);assert.equal(w.document.querySelector('#cardsList .cards-game-state').textContent,'Activo');assert.match(w.document.getElementById('cardsList').textContent,/Counter-Strike: Source/);assert.equal(w.document.querySelectorAll('#cardsList img').length,0);assert.match(w.document.getElementById('gamesGrid').textContent,/Manual game/);
   const row=w.document.querySelector('#cardsList .cards-game');await w.testUI.load();assert.equal(w.document.querySelector('#cardsList .cards-game'),row);assert.equal(panel.open,true);
-  account.isPaused=true;account.isFarming=false;account.runningGames=[];await w.testUI.load();assert.match(w.document.getElementById('cardsSummary').textContent,/0\/2 active/);assert.equal(w.document.querySelector('#cardsList .cards-game-state').textContent,'Paused');
+  account.isPaused=true;account.isFarming=false;account.runningGames=[];await w.testUI.load();assert.match(w.document.getElementById('cardsSummary').textContent,/2 juegos/);assert.equal(w.document.querySelector('#cardsList .cards-game-state').textContent,'En pausa');
   account.cardFarming=false;await w.testUI.load();assert.equal(w.document.getElementById('cardsPanel').hidden,true);assert.equal(w.document.querySelectorAll('#cardsList .cards-game').length,0);assert.match(w.document.getElementById('gamesGrid').textContent,/Manual game/);
 });
 test('cambiar de juego limpia filtros y búsquedas que ocultaban logros',async t=>{
@@ -313,12 +313,12 @@ test('Actualización manual evita caché y no arrastra respuestas de otros juego
 });
 test('normaliza rareza ausente o texto y conserva estado sin verificar',async t=>{
   const w=ui(t,()=>response([{name:'Unknown',unlocked:null},{name:'String percent',unlocked:false,percent:'0.0'}]));await w.testUI.open(240,'One');
-  assert.equal(w.document.querySelectorAll('.ach-item').length,2);assert.match(w.document.getElementById('achListContainer').textContent,/Unknown rarity/);assert.match(w.document.getElementById('achListContainer').textContent,/0.0%/);assert.match(w.document.getElementById('achProgressText').textContent,/1 not verified/);
+  assert.equal(w.document.querySelectorAll('.ach-item').length,2);assert.match(w.document.getElementById('achListContainer').textContent,/Rareza desconocida/);assert.match(w.document.getElementById('achListContainer').textContent,/0.0%/);assert.match(w.document.getElementById('achProgressText').textContent,/1 sin verificar/);
 });
 test('one pending removal keeps the total, other status filters and eligible selections usable',async t=>{
   const rows=[{name:'Unlocked',apiname:'A',unlocked:true,percent:10,batchSupport:{canRemove:true}},{name:'Locked',apiname:'B',unlocked:false,percent:2,compatibility:{status:'provisional',canUnlock:true}},{name:'Pending removal',apiname:'C',unlocked:null,percent:4,compatibility:{status:'insufficient_data',code:'removal_library_pending',canUnlock:false,reason:'Awaiting removal confirmation.'},batchSupport:{canRemove:false,canReactivate:false}}];
   const w=ui(t,()=>({...response(rows),readingMethod:'protocol'}));w.testUI.activate({tokenSource:'environment',connected:true});await w.testUI.open(550,'L4D2',false,'protocol');
-  assert.match(w.document.getElementById('achProgressText').textContent,/1\/3 verified.*1 not verified/);assert.equal(w.document.querySelectorAll('.ach-select').length,2);
+  assert.match(w.document.getElementById('achProgressText').textContent,/1\/3 logros verificados.*1 sin verificar/);assert.equal(w.document.querySelectorAll('.ach-select').length,2);
   w.testUI.filter('status','unlocked');assert.equal(w.document.querySelector('.ach-title').textContent,'Unlocked');w.testUI.filter('status','locked');assert.equal(w.document.querySelector('.ach-title').textContent,'Locked');
   w.testUI.filter('status','all');w.testUI.search('Pending removal');assert.equal(w.document.querySelectorAll('.ach-select').length,0);assert.equal(w.document.querySelectorAll('.ach-item button').length,0);
 });
@@ -326,26 +326,21 @@ test('modal permite cerrar con Escape y restaura scroll del documento',async t=>
   const w=ui(t,()=>response(Array.from({length:200},(_,i)=>({name:`Achievement ${i}`,unlocked:false,percent:null}))));await w.testUI.open(240,'Many');assert.equal(w.document.querySelectorAll('.ach-item').length,200);assert.ok(w.document.body.classList.contains('achievement-open'));
   w.document.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Escape'}));assert.equal(w.document.getElementById('achModal').style.display,'none');assert.ok(!w.document.body.classList.contains('achievement-open'));
 });
-test('large achievement lists render only 200 rows per page and closing releases DOM',async t=>{const w=ui(t,()=>response(Array.from({length:650},(_,i)=>({name:'Achievement '+i,unlocked:false}))));await w.testUI.open(550,'Large game');assert.equal(w.document.querySelectorAll('.ach-item').length,200);assert.match(w.document.querySelector('.ach-pagination').textContent,/Page 1 of 4/);[...w.document.querySelectorAll('.ach-pagination button')].find(b=>b.textContent==='Next').click();assert.equal(w.document.querySelector('.ach-title').textContent,'Achievement 200');assert.equal(w.document.querySelectorAll('.ach-item').length,200);w.testUI.close();assert.equal(w.document.querySelectorAll('.ach-item').length,0);});
+test('large achievement lists render only 200 rows per page and closing releases DOM',async t=>{const w=ui(t,()=>response(Array.from({length:650},(_,i)=>({name:'Achievement '+i,unlocked:false}))));await w.testUI.open(550,'Large game');assert.equal(w.document.querySelectorAll('.ach-item').length,200);assert.match(w.document.querySelector('.ach-pagination').textContent,/Página 1 de 4/);[...w.document.querySelectorAll('.ach-pagination button')].find(b=>b.textContent==='Siguiente').click();assert.equal(w.document.querySelector('.ach-title').textContent,'Achievement 200');assert.equal(w.document.querySelectorAll('.ach-item').length,200);w.testUI.close();assert.equal(w.document.querySelectorAll('.ach-item').length,0);});
 test('respuesta lenta anterior no reemplaza el juego recién abierto',async t=>{
   let release;const w=ui(t,url=>url.includes('appid=240')?new Promise(r=>release=r):response([{name:'New game',unlocked:false,percent:null}]));
   const old=w.testUI.open(240,'Old');await w.testUI.open(550,'New');release(response([{name:'Stale',unlocked:false,percent:null}]));await old;assert.equal(w.document.querySelector('.ach-title').textContent,'New game');
 });
 test('catalog with only unknown personal states does not claim zero unlocked achievements',async t=>{
-  const w=ui(t,()=>response([{name:'One',unlocked:null,percent:null}]));await w.testUI.open(550,'Left 4 Dead 2');assert.match(w.document.getElementById('achProgressText').textContent,/Personal state not verified/);assert.doesNotMatch(w.document.getElementById('achProgressText').textContent,/0\/1/);
+  const w=ui(t,()=>response([{name:'One',unlocked:null,percent:null}]));await w.testUI.open(550,'Left 4 Dead 2');assert.match(w.document.getElementById('achProgressText').textContent,/Estado personal sin verificar/);assert.doesNotMatch(w.document.getElementById('achProgressText').textContent,/0\/1/);
 });
-test('built-in panel supports English default and dynamic Spanish i18n switching',t=>{
+test('built-in panel stays in Spanish and has no language selector',t=>{
   const w=ui(t,()=>response([]));
-  const langSelect=w.document.getElementById('langSelect');
-  assert.ok(langSelect);
-  langSelect.value='es';
-  langSelect.dispatchEvent(new w.Event('change'));
+  assert.equal(w.document.getElementById('langSelect'),null);
+  assert.equal(w.document.documentElement.lang,'es');
   assert.match(w.document.querySelector('.dashboard-panel .section-heading h2').textContent,/Resumen de sesión/);
   assert.match(w.document.getElementById('unlockAllAchievements').textContent,/Desbloquear todo/);
-  langSelect.value='en';
-  langSelect.dispatchEvent(new w.Event('change'));
-  assert.match(w.document.querySelector('.dashboard-panel .section-heading h2').textContent,/Session overview/);
-  assert.match(w.document.getElementById('unlockAllAchievements').textContent,/Unlock all/);
+  assert.doesNotMatch(w.document.body.textContent,/EN · English|Control room|Pause slideshow/);
 });
 test('polling skips hidden tabs and unchanged game cards keep their DOM nodes', async t => {
   let requests=0;
@@ -366,9 +361,9 @@ test('direct verification uses the protocol endpoint and preserves it when refre
 test('individual activation requires direct reading, eligible schema and the main account',async t=>{
   const target={name:'Any achievement',description:'A description',apiname:'REAL',unlocked:false,compatibility:{status:'provisional',canUnlock:true,reason:'Provisional'}};
   const w=ui(t,()=>response([target]));w.testUI.activate({tokenSource:'environment'});
-  await w.testUI.open(550,'A game');assert.doesNotMatch(w.document.getElementById('achListContainer').textContent,/Unlock achievement/);
-  await w.testUI.open(550,'A game',true,'protocol');assert.match(w.document.getElementById('achListContainer').textContent,/Unlock achievement/);assert.match(w.document.getElementById('achListContainer').textContent,/Eligible to attempt/);
-  w.testUI.activate({tokenSource:'local'});await w.testUI.refresh();assert.doesNotMatch(w.document.getElementById('achListContainer').textContent,/Unlock achievement/);
+  await w.testUI.open(550,'A game');assert.doesNotMatch(w.document.getElementById('achListContainer').textContent,/Desbloquear logro/);
+  await w.testUI.open(550,'A game',true,'protocol');assert.match(w.document.getElementById('achListContainer').textContent,/Desbloquear logro/);assert.match(w.document.getElementById('achListContainer').textContent,/Eligible to attempt/);
+  w.testUI.activate({tokenSource:'local'});await w.testUI.refresh();assert.doesNotMatch(w.document.getElementById('achListContainer').textContent,/Desbloquear logro/);
   w.testUI.activate({tokenSource:'environment'});target.compatibility={status:'dependency',canUnlock:false,reason:'Progress stat'};await w.testUI.refresh();assert.equal(w.document.querySelector('.ach-info button'),null);assert.match(w.document.getElementById('achListContainer').textContent,/Progress stat/);
 });
 test('cancelling individual activation sends no write request',async t=>{
@@ -381,7 +376,7 @@ test('individual activation submits only the chosen account, game and API name',
   const w=ui(t,()=>response([target]));w.testUI.authenticate();w.testUI.activate({tokenSource:'environment'});w.confirm=()=>true;
   await w.testUI.open(550,'Game',true,'protocol');let submitted;
   w.fetch=async(url,options)=>{if(url==='/api/achievement/unlock'){submitted=JSON.parse(options.body);return {ok:true,json:async()=>({outcome:'unknown',message:'Not confirmed'})};}return {ok:true,json:async()=>response([target])};};
-  await w.testUI.unlock(target);assert.deepEqual(submitted,{confirmed:true,accountId:'a',appid:550,apiname:'FIRST'});assert.equal(w.document.querySelector('.ach-item').textContent.includes('Locked'),true);
+  await w.testUI.unlock(target);assert.deepEqual(submitted,{confirmed:true,accountId:'a',appid:550,apiname:'FIRST'});assert.equal(w.document.querySelector('.ach-item').textContent.includes('Bloqueado'),true);
 });
 test('publisher requirements show explanatory context as text without inventing an activation restriction',async t=>{
   const w=ui(t,url=>url.startsWith('/api/game-requirements')?{facts:['<b>Publisher account</b>'],explanation:'An external launcher alone does not establish writability.',action:'Check the official game.',metadataAvailable:true,externalAccountOrSoftware:true,sourceUrl:'https://store.steampowered.com/app/123/'}:response([{name:'One',unlocked:false}]));
@@ -390,7 +385,7 @@ test('publisher requirements show explanatory context as text without inventing 
 });
 test('unknown personal states display the reason and next step without requiring hover or an unlock button',async t=>{
   const w=ui(t,()=>response([{name:'Unknown',unlocked:null,compatibility:{status:'insufficient_data',canUnlock:false,reason:'No personal state from Steam',action:'Open the official game and refresh'}}]));
-  await w.testUI.open(123,'Game',true,'protocol');const text=w.document.getElementById('achListContainer').textContent;assert.match(text,/No personal state from Steam/);assert.match(text,/official game/);assert.doesNotMatch(text,/Unlock achievement/);
+  await w.testUI.open(123,'Game',true,'protocol');const text=w.document.getElementById('achListContainer').textContent;assert.match(text,/No personal state from Steam/);assert.match(text,/official game/);assert.doesNotMatch(text,/Desbloquear logro/);
 });
 test('progress completion previews exact counter changes and cancellation sends no write',async t=>{
   const target={name:'Progress',apiname:'TARGET',unlocked:false,hasProgressDependency:true,compatibility:{canUnlock:false,status:'dependency'},progressSupport:{canComplete:true}};
@@ -418,7 +413,7 @@ test('community fallback exposes an explicit read-only entry to achievement chan
 });
 test('unlocked achievements have explicit removal review and unavailable reads explain the actual reason',async t=>{
   const calls=[],rows=[{name:'Panel unlock',apiname:'B',unlocked:true,batchSupport:{canRemove:true},lastWriteOutcome:'confirmed'},{name:'Natural',apiname:'C',unlocked:true,batchSupport:{canRemove:false,removalReason:'Statistics version is unavailable.'}}],w=ui(t,url=>{calls.push(url);return url==='/api/achievement/change-preview'?{selection:[{apiname:'B',action:'remove'}],effects:[{apiname:'B',name:'Panel unlock',action:'remove'}],progressChanges:[],canActivate:true,message:'Reviewed',revision:'a'.repeat(64)}:{...response(rows),readingMethod:'protocol'};});w.testUI.activate({tokenSource:'environment',connected:true});await w.testUI.open(550,'Game',false,'protocol');
-  const controls=[...w.document.querySelectorAll('#achListContainer button')].filter(b=>b.textContent==='Review removal');assert.equal(controls.length,1);assert.match(w.document.getElementById('achListContainer').textContent,/Statistics version is unavailable/);controls[0].click();await new Promise(r=>setImmediate(r));assert.match(w.document.getElementById('sharedProgressEffects').textContent,/Will remove/);assert.ok(calls.includes('/api/achievement/change-preview'));assert.ok(!calls.includes('/api/achievement/change'));
+  const controls=[...w.document.querySelectorAll('#achListContainer button')].filter(b=>b.textContent==='Revisar bloqueo');assert.equal(controls.length,1);assert.match(w.document.getElementById('achListContainer').textContent,/Statistics version is unavailable/);controls[0].click();await new Promise(r=>setImmediate(r));assert.match(w.document.getElementById('sharedProgressEffects').textContent,/Will remove/);assert.ok(calls.includes('/api/achievement/change-preview'));assert.ok(!calls.includes('/api/achievement/change'));
 });
 test('disconnected or additional accounts do not expose an enabled verification shortcut',async t=>{
   for(const profile of [{tokenSource:'environment',connected:false},{tokenSource:'saved',connected:true}]){const w=ui(t,()=>({...response([{name:'A',unlocked:false}]),readingMethod:'web'}));w.testUI.activate(profile);await w.testUI.open(550,'Game',false,'web');const button=w.document.getElementById('verifyAchievementChanges');assert.ok(button.hidden||button.disabled);assert.match(w.document.getElementById('achievementSelectionHint').textContent,/main account/);}
@@ -431,7 +426,7 @@ test('uniform 100% is unverified, never all common; explicit retry recovers Myth
   let retries=0;const calls=[],w=ui(t,url=>{calls.push(url);if(url.includes('/percentages?'))return url.includes('refresh=1')?(retries++,{percentages:{A:2,B:10}}):{percentages:{A:100,B:100},rarityStatus:'suspect_uniform_100',rarityMessage:'Steam returned 100% for every achievement. Rarity cannot be verified.'};return response([{name:'One',apiname:'A',unlocked:true,percent:100,tier:'Common'},{name:'Two',apiname:'B',unlocked:false,percent:100,tier:'Common'}]);});await w.testUI.open(550,'L4D2',false,'protocol');await new Promise(r=>setImmediate(r));assert.doesNotMatch(w.document.getElementById('achListContainer').textContent,/Common|100.0%/);assert.match(w.document.getElementById('achRarityMessage').textContent,/100%/);w.document.getElementById('retryAchievementRarity').click();await new Promise(r=>setImmediate(r));assert.equal(retries,1);w.testUI.filter('rarity','mythic');assert.equal(w.document.querySelector('.ach-title').textContent,'One');w.testUI.filter('rarity','epic');assert.equal(w.document.querySelector('.ach-title').textContent,'Two');assert.equal(calls.filter(u=>u.includes('/api/achievements?')).length,1);
 });
 test('percentage formatting rejects coercible or out-of-range data and derives its tier',async t=>{
-  const w=ui(t,()=>response([{name:'Bad boolean',percent:true,unlocked:false},{name:'Bad negative',percent:-1,unlocked:false},{name:'Bad high',percent:101,unlocked:false},{name:'Bad blank',percent:' ',unlocked:false},{name:'Epic',percent:'10',tier:'Common',unlocked:false}]));await w.testUI.open(240,'Game',false,'web');assert.equal([...w.document.querySelectorAll('.ach-info small')].filter(e=>e.textContent==='Unknown rarity').length,4);assert.match(w.document.getElementById('achListContainer').textContent,/Epic · 10.0%/);
+  const w=ui(t,()=>response([{name:'Bad boolean',percent:true,unlocked:false},{name:'Bad negative',percent:-1,unlocked:false},{name:'Bad high',percent:101,unlocked:false},{name:'Bad blank',percent:' ',unlocked:false},{name:'Epic',percent:'10',tier:'Common',unlocked:false}]));await w.testUI.open(240,'Game',false,'web');assert.equal([...w.document.querySelectorAll('.ach-info small')].filter(e=>e.textContent==='Rareza desconocida').length,4);assert.match(w.document.getElementById('achListContainer').textContent,/Epic · 10.0%/);
 });
 test('status sorts keep unknown personal states last and preserve order within each state',async t=>{
   const w=ui(t,()=>response([{name:'Locked 1',unlocked:false,percent:10},{name:'Unknown',unlocked:null,percent:20},{name:'Unlocked 1',unlocked:true,percent:30},{name:'Unlocked 2',unlocked:true,percent:40},{name:'Locked 2',unlocked:false,percent:50}]));await w.testUI.open(240,'Game',false,'web');const sort=w.document.getElementById('achSortSelect');sort.value='unlocked_first';sort.dispatchEvent(new w.Event('change'));assert.deepEqual([...w.document.querySelectorAll('.ach-title')].map(e=>e.textContent),['Unlocked 1','Unlocked 2','Locked 1','Locked 2','Unknown']);sort.value='locked_first';sort.dispatchEvent(new w.Event('change'));assert.deepEqual([...w.document.querySelectorAll('.ach-title')].map(e=>e.textContent),['Locked 1','Locked 2','Unlocked 1','Unlocked 2','Unknown']);
@@ -530,8 +525,8 @@ test('SamRewritten tabs, live 1-click controls, Invert page, Statistics editor, 
 
   // Verify live protocol mode renders simplified 1-click Unlock & Lock buttons
   const rowButtons=[...w.document.querySelectorAll('#achListContainer .ach-item button')].map(b=>b.textContent);
-  assert.ok(rowButtons.includes('Unlock'));
-  assert.ok(rowButtons.includes('Lock'));
+  assert.ok(rowButtons.includes('Desbloquear'));
+  assert.ok(rowButtons.includes('Bloquear'));
 
   // Unlock must wait for Steam confirmation and a fresh reading; the row cannot flip early.
   let resolveChange;
@@ -553,17 +548,17 @@ test('SamRewritten tabs, live 1-click controls, Invert page, Statistics editor, 
     }
     return prevFetch(url, options);
   };
-  const unlockBtn = [...w.document.querySelectorAll('#achListContainer .ach-item button')].find(b => b.textContent === 'Unlock');
+  const unlockBtn = [...w.document.querySelectorAll('#achListContainer .ach-item button')].find(b => b.textContent === 'Desbloquear');
   unlockBtn.click();
   const immediateButtons = [...w.document.querySelectorAll('#achListContainer .ach-item button')].map(b => b.textContent);
-  assert.ok(immediateButtons.includes('Unlock') || immediateButtons.includes('Applying…'), 'Unlock must stay pending until Steam confirms');
-  assert.equal(immediateButtons.filter(t => t==='Lock').length, 0, 'A1 must not appear locked before Steam confirms');
-  assert.match(w.document.getElementById('achListContainer').textContent, /Locked/);
+  assert.ok(immediateButtons.includes('Desbloquear') || immediateButtons.includes('Aplicando…'), 'Unlock must stay pending until Steam confirms');
+  assert.equal(immediateButtons.filter(t => t==='Bloquear').length, 0, 'A1 must not appear locked before Steam confirms');
+  assert.match(w.document.getElementById('achListContainer').textContent, /Bloqueado/);
   resolveChange();
   await new Promise(r => setImmediate(r));
   await new Promise(r => setImmediate(r));
   assert.ok(achCallsDuringApply.length>=1, 'directApplyChanges must re-read Steam after the write');
-  const firstLockBtn = [...w.document.querySelectorAll('#achListContainer .ach-item button')].find(b => b.textContent === 'Lock');
+  const firstLockBtn = [...w.document.querySelectorAll('#achListContainer .ach-item button')].find(b => b.textContent === 'Bloquear');
   w.fetch = prevFetch;
   firstLockBtn.click();
   await new Promise(r => setImmediate(r));
@@ -614,14 +609,16 @@ test('SamRewritten tabs, live 1-click controls, Invert page, Statistics editor, 
   assert.match(cssText,/@media\s*\(max-width:\s*600px\)/);
   assert.match(cssText,/#lockModal\.auth-screen\s*\{[^}]*display:\s*flex/);
   assert.doesNotMatch(cssText,/#lockModal\s*\{[^}]*display:\s*none\s*!important/);
-  assert.equal(w.document.getElementById('authPasskeyBtn')?.textContent,'Sign in with Passkey');
+  assert.equal(w.document.getElementById('authPasskeyBtn')?.textContent,'Entrar con Passkey');
   assert.ok(w.document.getElementById('securityPanel'));
   assert.equal(w.document.getElementById('ownerUnlockNavBtn'),null);
   const cfgJson=JSON.parse(fs.readFileSync(path.join(__dirname,'../config.json'),'utf8'));
   assert.deepEqual(cfgJson.accounts,[]);
-  assert.ok(w.document.getElementById('automationsPanel'));
+  assert.equal(w.document.getElementById('automationsPanel'),null);
+  assert.equal(w.document.getElementById('footerLinkTasks'),null);
   assert.ok(w.document.getElementById('achToastContainer'));
   assert.ok(w.document.getElementById('marketIdentitySecretInput'));
+  assert.ok(w.document.getElementById('healthRefreshBtn'));
 });
 
 test("Personal single-account panel, View Selector, Sound & Streamer Mode, Net Estimator, Badge Crafter work end-to-end", async t => {
@@ -695,20 +692,16 @@ test("Personal single-account panel, View Selector, Sound & Streamer Mode, Net E
   assert.equal(w.document.getElementById("demoBannerContainer").textContent, "");
   assert.equal(w.document.querySelectorAll("#gamesGrid .demo-card").length, 0);
 
-  assert.equal(w.document.getElementById("btnPersonalConnect").textContent, "Connect Steam");
-  const langSelect = w.document.getElementById("langSelect");
-  langSelect.value = "es";
-  langSelect.dispatchEvent(new w.Event("change"));
   assert.equal(w.document.getElementById("btnPersonalConnect").textContent, "Conectar Steam");
 
   assert.equal(w.document.querySelectorAll(".landing-feature-card").length, 0);
   assert.equal(w.document.querySelectorAll(".floating-card").length, 0);
   assert.equal(w.document.querySelectorAll(".glow-blob").length, 0);
-  assert.ok(w.document.querySelector(".corner-toolbar #langSelect"));
+  assert.equal(w.document.querySelector(".corner-toolbar #langSelect"), null);
   assert.ok(w.document.querySelector(".corner-toolbar #btnOledTheme"));
   w.document.getElementById("btnPersonalConnect").click();
   assert.equal(w.document.getElementById("addAccModal").style.display, "flex");
-  assert.match(w.document.getElementById("addAccModal").textContent, /Connect your Steam account/);
+  assert.match(w.document.getElementById("addAccModal").textContent, /Conectá tu cuenta de Steam/);
   w.document.getElementById("addAccModal").style.display = "none";
 
   // 3. Verify Library View Selector (Grid vs Compact List)
@@ -718,10 +711,9 @@ test("Personal single-account panel, View Selector, Sound & Streamer Mode, Net E
   w.document.getElementById("btnViewGrid").click();
   assert.equal(gridEl.classList.contains("list-view"), false);
 
-  // 4. Verify Task Center Colored Status Cards
-  assert.ok(w.document.getElementById("taskCardFarming").classList.contains("status-green"));
-  assert.ok(w.document.getElementById("taskCardCards").classList.contains("status-purple"));
-  assert.ok(w.document.getElementById("taskCardTimed").classList.contains("status-blue"));
+  // 4. El cuadro de automatización y tareas ya no forma parte del resumen
+  assert.equal(w.document.getElementById("automationsPanel"), null);
+  assert.equal(w.document.getElementById("taskCardFarming"), null);
 
   // 5. Verify Streamer / Privacy Mode masking
 
@@ -956,8 +948,8 @@ test("Personal single-account panel, View Selector, Sound & Streamer Mode, Net E
   await w.testUI.open(730, "Counter-Strike 2", true, "protocol");
 
   // Verify dual progress bar shows Base Game 1/1 (100% · Completed ★) and Total w/ DLCs 1/2 (50%)
-  assert.match(w.document.getElementById("achProgressText").textContent, /Base Game: 1\/1 \(100% · Completed ★\)/);
-  assert.match(w.document.getElementById("achProgressText").textContent, /Total w\/ DLCs: 1\/2 \(50%\)/);
+  assert.match(w.document.getElementById("achProgressText").textContent, /Juego base: 1\/1 \(100% · Completado ★\)/);
+  assert.match(w.document.getElementById("achProgressText").textContent, /Total con DLC: 1\/2 \(50%\)/);
 
   // Verify [Base] and [DLC: Expansion Pack 1] badges in table rows
   assert.ok(w.document.querySelector("#achTableBody .ach-set-badge.set-base"));
@@ -968,14 +960,14 @@ test("Personal single-account panel, View Selector, Sound & Streamer Mode, Net E
   // Verify Base Game completion state
 
   // Click Unlock on DLC_1 -> notification fires only after Steam confirms the write
-  const unlockBtn = [...w.document.querySelectorAll("#achTableBody .sam-quick-btn")].find(b => b.textContent === "Unlock");
+  const unlockBtn = [...w.document.querySelectorAll("#achTableBody .sam-quick-btn")].find(b => b.textContent === "Desbloquear");
   assert.ok(unlockBtn);
   unlockBtn.click();
   assert.equal(desktopNotifications.length, 0, "Unlock must not notify before Steam confirms");
   await new Promise(r => setImmediate(r));
   await new Promise(r => setImmediate(r));
   assert.ok(desktopNotifications.length >= 1, "Native Windows/Browser Notification API must fire after Steam confirms the unlock");
-  assert.match(desktopNotifications.at(-1).title, /Achievement Unlocked/);
+  assert.match(desktopNotifications.at(-1).title, /Logro desbloqueado/);
   assert.match(desktopNotifications.at(-1).options.body, /DLC Boss/);
 
   // 12. Verify v53: Local Bridge Status Badge, Dependency Tree filter & "Requiere antes" badges,
@@ -1308,11 +1300,11 @@ test('DOM translator keeps each screen in one language, including dynamic conten
   await new Promise(r => setTimeout(r, 0));
   assert.equal(btn.textContent, 'Revisar remoción');
   w.SFI18n.apply('en');
-  assert.equal(d.querySelector('h3').textContent, 'Achievement write history');
-  assert.equal(d.querySelector('button').textContent, 'Cancel', 'Spanish source text is translated to English');
-  assert.equal(btn.textContent, 'Review removal');
-  assert.equal(d.getElementById('mem').textContent, 'Heap 63 of 8240 MiB · RSS 184 MiB.', 'templates keep the numbers');
-  assert.equal(d.documentElement.lang, 'en');
+  assert.equal(d.querySelector('h3').textContent, 'Historial de cambios de logros');
+  assert.equal(d.querySelector('button').textContent, 'Cancelar');
+  assert.equal(btn.textContent, 'Revisar remoción');
+  assert.equal(d.getElementById('mem').textContent, 'Heap 63 de 8240 MiB · RSS 184 MiB.', 'templates keep the numbers');
+  assert.equal(d.documentElement.lang, 'es');
   // Diccionario consistente: sin frases duplicadas ni cruzadas.
   const pairs = w.SF_PHRASES, en = new Set(), es = new Set();
   for (const [a, b] of pairs) { assert.ok(!en.has(a), `duplicate English phrase: ${a}`); assert.ok(!es.has(b), `duplicate Spanish phrase: ${b}`); en.add(a); es.add(b); }
@@ -1328,7 +1320,7 @@ test('view navigation shows one section at a time, remembers the choice and keep
   for (const view of Object.keys(items)) assert.ok(d.querySelector(`.view-tabs [data-view-tab="${view}"]`), `tab for ${view}`);
   assert.equal(d.body.dataset.view, 'overview');
   assert.ok(d.getElementById('sessionOverviewPanel').dataset.views.split(' ').includes('overview'));
-  assert.deepEqual(d.getElementById('automationsPanel').dataset.views.split(' ').sort(), ['overview', 'scheduler']);
+  assert.equal(d.getElementById('automationsPanel'), null);
   w.testUI.setView('scheduler',{scroll:false});
   assert.equal(d.body.dataset.view, 'scheduler');
   assert.equal(d.querySelector('.view-tabs .active').dataset.viewTab, 'scheduler');
@@ -1415,27 +1407,23 @@ test('schedule preview shows compact tiles, folds the audit and the long tail, a
   assert.ok(empty.querySelector('.sched-hint'));
 });
 
-test('every visible fixed text in index.html has a Spanish/English pair, so no screen mixes languages', async t => {
+test('index.html is Spanish-only: no language selector and no leftover English chrome', async t => {
   const html = fs.readFileSync(path.join(__dirname, '../public/index.html'), 'utf8');
   const dom = new JSDOM(html);
   t.after(() => dom.window.close());
-  const lib = new JSDOM('<body></body>', { runScripts: 'outside-only' });
-  t.after(() => lib.window.close());
-  lib.window.eval(fs.readFileSync(path.join(__dirname, '../public/i18n-phrases.js'), 'utf8'));
-  const norm = s => String(s).replace(/\s+/g, ' ').trim();
-  const known = new Set();
-  for (const [en, es] of lib.window.SF_PHRASES) { known.add(norm(en)); known.add(norm(es)); }
-  const esc = str => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const templates = lib.window.SF_PATTERNS.flatMap(([en, es]) => [en, es]).map(tpl => new RegExp('^' + esc(norm(tpl)).replace(/\\\{n\\\}/g, '([\\d.,]+)').replace(/\\\{t\\\}/g, '(.+?)') + '$'));
-  // Nombres propios, cifras de la vitrina y datos técnicos que se muestran igual en los dos idiomas.
-  const SAME = /^(SteamFarmer|SteamID64|AppID|PostgreSQL|Gaussian|ASF 2h Rule|Native Protocol|Box-Muller \+ DB|2FA Quick-Sell|SteamHunters Curve|Anti-Collision|ES · Español|EN · English|OLED: OFF|0 pts|0 cards|\+2,840 Hours|3\/5 Cards|100% Base ★|STEAM CLOUD \(APPID 760\)|\d{2} \w{3} \d{4}|AppID \d+ — .+|id\d+ · .+|🎯 SteamHunters ↗|📊 Guide ↗|🏆 AStats ↗|GitHub \(.+\) ↗|e\.g\. AFK 24\/7|https:\/\/discord\.com.+|America\/Montevideo|SteamFarmer · Control Room)$/;
-  const SKIP = 'script,style,code,pre,textarea,[data-i18n],[data-no-translate]';
-  const missing = new Set();
-  const check = text => { const k = norm(text); if (/[A-Za-zÁÉÍÓÚáéíóúñ]{3}/.test(k) && !SAME.test(k) && !known.has(k) && !templates.some(re => re.test(k))) missing.add(k); };
-  const doc = dom.window.document, walker = doc.createTreeWalker(doc.body, 4);
-  for (let n = walker.nextNode(); n; n = walker.nextNode()) if (n.parentElement && !n.parentElement.closest(SKIP)) check(n.nodeValue);
-  for (const el of doc.querySelectorAll('[placeholder],[title]')) if (!el.closest(SKIP)) for (const a of ['placeholder', 'title']) if (el.hasAttribute(a)) check(el.getAttribute(a));
-  assert.deepEqual([...missing], [], 'add these texts to public/i18n-phrases.js');
+  const doc = dom.window.document;
+  assert.equal(doc.documentElement.lang, 'es');
+  assert.equal(doc.getElementById('langSelect'), null);
+  assert.equal(doc.getElementById('automationsPanel'), null);
+  assert.equal(doc.getElementById('footerLinkTasks'), null);
+  assert.match(doc.title, /Sala de control/);
+  const leftover = [];
+  const banned = /\b(Control room|Pause slideshow|No active games|Last scan|Task Center|Sign in with Passkey|Quick-Sell|Craft Badge|EN · English)\b/;
+  const walker = doc.createTreeWalker(doc.body, 4);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    if (banned.test(n.nodeValue || '')) leftover.push(n.nodeValue.trim());
+  }
+  assert.deepEqual(leftover, []);
 });
 
 test('achievement list keeps its rows at natural height so the list scrolls instead of clipping', async () => {

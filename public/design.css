@@ -247,7 +247,7 @@ body.has-account #automationSuiteSection[hidden] { display: none !important; }
   header { padding: var(--sp-4) !important; }
   header .brand { flex-basis: 100%; }
   .header-actions { width: 100%; display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .header-actions > button { width: 100%; padding: 0 8px !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .header-actions > button { width: 100%; padding: 0 8px !important; white-space: normal; overflow: visible; text-overflow: unset; }
   .header-actions > #headerGuestConnectBtn, .header-actions > .badge-status { grid-column: 1 / -1; justify-content: center; }
   .dashboard-panel, .controls, .library-section { padding: var(--sp-4) !important; }
   .cards-panel > summary, .cards-panel-heading { padding: var(--sp-3) var(--sp-4) !important; }
@@ -298,7 +298,8 @@ html body { padding-top: 0 !important; }
 .ach-td-date { min-width: 150px; }
 .ach-td-date .ach-date { display: block; }
 .health-panel > summary, .audit-panel > summary { min-height: 0; }
-.health-checks { margin-left: 0; margin-right: 0; }
+.health-panel .health-checks, .health-panel .push-controls { margin-left: var(--sp-5); margin-right: var(--sp-5); }
+.health-panel .health-summary-actions .btn-action-sm { min-height: 32px; }
 @media (max-width: 820px) {
   .ach-table-wrap { margin: 0 var(--sp-3) !important; }
   .health-panel > summary { padding: var(--sp-3) var(--sp-4) !important; }

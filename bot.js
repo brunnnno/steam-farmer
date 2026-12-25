@@ -794,7 +794,7 @@ const staticFiles = new Map(Object.entries({ '/': ['index.html', 'text/html'], '
       }
       const excludedSet = new Set((Array.isArray(acc.excludedCardApps) ? acc.excludedCardApps : []).map(Number));
       st.cardDropGames = [...found.values()].filter(g => !excludedSet.has(Number(g.appid))); st.craftableBadges = [...craftableFound.values()]; st.cardsReady = true; st.cardError = ''; st.cardScanAt = new Date().toISOString(); farming(acc, true);
-    } catch { if(current()){st.cardError = 'Could not update card drops; keeping the previous scan.'; try { client?.webLogOn(); } catch {}} }
+    } catch { if(current()){st.cardError = 'No se pudieron actualizar los drops de cromos; se conserva el escaneo anterior.'; try { client?.webLogOn(); } catch {}} }
     finally { st.scanning = false;release(); }
   }
   function connect(acc) {
@@ -1930,7 +1930,7 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
       if(url.pathname==='/api/cards/estimate'&&req.method==='GET'){
         const acc=getAccount(req,url),st=stateFor(acc.id);
         const steamid=st.steamId64||acc.mySteamID;
-        if(!st.connected||!st.webCookies||!steamid)throw fail('Connect to Steam with an active web session to estimate card earnings.',409);
+        if(!st.connected||!st.webCookies||!steamid)throw fail('Conectate a Steam con una sesión web activa para estimar la ganancia de cromos.',409);
         rate(`cards-est:${acc.id}`,15,60000);
         const inv=await cardsInventoryRead(steamid,st.webCookies);
         const customBuyerCents=url.searchParams.get('buyerCents')?Number(url.searchParams.get('buyerCents')):null;
@@ -1940,14 +1940,14 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
       if(url.pathname==='/api/badges/craft'&&req.method==='POST'){
         const acc=getAccount(req,url,data),st=stateFor(acc.id);
         const steamid=st.steamId64||acc.mySteamID;
-        if(!st.connected||!st.webCookies||!steamid)throw fail('Connect to Steam with an active web session to craft badges.',409);
+        if(!st.connected||!st.webCookies||!steamid)throw fail('Conectate a Steam con una sesión web activa para fabricar insignias.',409);
         rate(`badge-craft:${acc.id}`,10,60000);
         const id=appId(data.appid);
         const result=await badgeCraft(steamid,st.webCookies,{appid:id,series:Number(data.series)||1,borderColor:Number(data.borderColor)||0});
         if(result.success&&Array.isArray(st.craftableBadges)){
           st.craftableBadges=st.craftableBadges.filter(b=>b.appid!==id);
         }
-        return json(res,200,result);
+        return json(res,result.success?200:409,result.success?result:{...result,error:result.message||'No se pudo fabricar la insignia.'});
       }
       if(url.pathname==='/api/cluster/status'&&req.method==='GET'){
         const pubAccounts=visibleAccountsForSession(session).map(publicAccount);
@@ -1991,7 +1991,7 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
       if(url.pathname==='/api/cards/inventory'&&req.method==='GET'){
         const acc=getAccount(req,url),st=stateFor(acc.id);
         const steamid=st.steamId64||acc.mySteamID;
-        if(!st.connected||!st.webCookies||!steamid)throw fail('Connect to Steam with an active web session to read your card inventory.',409);
+        if(!st.connected||!st.webCookies||!steamid)throw fail('Conectate a Steam con una sesión web activa para leer el inventario de cromos.',409);
         rate(`cards-inv:${acc.id}`,15,60000);
         const result=await cardsInventoryRead(steamid,st.webCookies);
         return json(res,200,result);
@@ -1999,7 +1999,7 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
       if(url.pathname==='/api/cards/sell'&&req.method==='POST'){
         const acc=getAccount(req,url,data),st=stateFor(acc.id);
         const steamid=st.steamId64||acc.mySteamID;
-        if(!st.connected||!st.webCookies||!steamid)throw fail('Connect to Steam with an active web session to sell trading cards.',409);
+        if(!st.connected||!st.webCookies||!steamid)throw fail('Conectate a Steam con una sesión web activa para vender cromos.',409);
         rate(`cards-sell:${acc.id}`,10,60000);
         const rawSecret=typeof data.identitySecret==='string'&&data.identitySecret.trim()?text(data.identitySecret.trim(),128):'';
         if(rawSecret)vault.set(acc.id+':identity_secret',rawSecret);
@@ -2013,7 +2013,7 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
         });
         return json(res,200,{
           ...result,
-          message:`Listed ${result.soldCount}/${result.processedCount} card${result.processedCount===1?'':'s'} on the Steam Market${result.autoConfirmedCount?` (${result.autoConfirmedCount} auto-confirmed via 2FA)`:result.requiresConfirmationCount?` (${result.requiresConfirmationCount} awaiting Steam Guard mobile confirmation)`:''}.`
+          message:`Se publicaron ${result.soldCount}/${result.processedCount} cromo${result.processedCount===1?'':'s'} en el Mercado de Steam${result.autoConfirmedCount?` (${result.autoConfirmedCount} autoconfirmado${result.autoConfirmedCount===1?'':'s'} con 2FA)`:result.requiresConfirmationCount?` (${result.requiresConfirmationCount} esperando confirmación en la app de Steam Guard)`:''}.`
         });
       }
       if(url.pathname==='/api/stats'&&req.method==='GET'){
@@ -3688,6 +3688,7 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
         case '/api/custom-status': acc.customStatus = text(data.status || '', 64); save(); farming(acc); break;
         case '/api/toggle-cards': acc.cardFarming = !acc.cardFarming; if (acc.cardFarming) { st.inspectingAppId = null; st.inspectPreviousGames = null; st.isPaused = false; acc.paused = false; st.cardsReady = false; } save(); if (acc.cardFarming) await scan(acc).catch(() => {}); farming(acc, true); break;
         case '/api/cards/rescan': {
+          if (!st.connected || !st.webCookies) throw fail('Hace falta la sesión web de Steam para escanear insignias.', 409);
           acc.cardFarming = true;
           st.cardsReady = false;
           st.cardError = '';
