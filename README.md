@@ -5,7 +5,7 @@ Web control room for Steam session farming, automatic trading-card drops, and co
 ## Key Features
 
 - **Steam onboarding without saving the Steam password**: Open the dashboard, complete the personal security setup, and connect your personal Steam account with Steam Guard or a QR code. Sessions are encrypted locally in the server vault and can be signed out or removed at any time. The panel keeps a single personal account.
-- **Dashboard access**: The panel stays closed until the owner enrolls. First visit shows a setup screen: scan the TOTP QR, save the 8 recovery codes, confirm the first 6-digit code, then optionally add a Passkey. Daily login is Passkey, authenticator code, or a one-time recovery code. There is no guest session and no dashboard password.
+- **Dashboard access**: The panel stays closed until the owner enrolls. First visit asks for the setup key, then shows the TOTP QR, the 8 recovery codes, and the first 6-digit confirmation. A Passkey can be added afterwards. Daily login is Passkey, authenticator code, or a one-time recovery code. Authenticator codes cannot be reused. There is no guest session and no dashboard password.
 - **1-Click Achievement Unlock & Lock (SamRewritten Protocol)**:
   - **Unlock / Lock Individual Achievements**: Instant 1-click toggle per achievement row via `CMsgClientStoreUserStats2`.
   - **Bulk Operations**: **Unlock all**, **Lock all**, **Select page**, **Invert**, and **Commit (N)** across up to 8,192 achievements per game, plus **Unlock all in listed games** / **Lock all in listed games** across your game list.
@@ -34,7 +34,7 @@ Web control room for Steam session farming, automatic trading-card drops, and co
 npm ci
 npm start
 ```
-Open `http://127.0.0.1:8000` in your browser. Complete the security setup, then connect your personal Steam account.
+Open `http://127.0.0.1:8000` in your browser. On the first visit, enter the setup key saved in `data/panel-setup-key.txt` (or `PANEL_SETUP_KEY`), complete the authenticator setup, then connect your personal Steam account.
 
 ### Render Deployment
 - **Build Command**: `npm ci --omit=dev`
@@ -43,6 +43,7 @@ Open `http://127.0.0.1:8000` in your browser. Complete the security setup, then 
 
 Optional environment variables:
 - `PUBLIC_ORIGIN`: Your public HTTPS URL (automatically detected on Render via `RENDER_EXTERNAL_URL`).
+- `PANEL_SETUP_KEY`: Required to enroll the dashboard the first time. Without it, the server generates a key and stores it in the local vault. On a public URL, set this before opening the setup screen so a stranger cannot enroll their own authenticator.
 - `PANEL_TOTP_SECRET`: Base32 TOTP secret. Set this on Render so a restart without disk or Postgres still accepts your authenticator codes.
 - `PANEL_RECOVERY_KEY`: Optional persistent recovery key for the same restart case. Unlike the 8 one-time codes, this env key is not consumed.
 - `APP_DATABASE_URL` and `APP_STATE_KEY`: PostgreSQL persistence for encrypted panel state. These are independent of Steam autologin.
@@ -59,6 +60,6 @@ npm audit --omit=dev
 
 ### First use on Render
 1. Deploy and open the public URL.
-2. If `PANEL_TOTP_SECRET` is not set, scan the QR, store the recovery codes, and confirm the first authenticator code.
+2. If `PANEL_TOTP_SECRET` is not set, enter `PANEL_SETUP_KEY`, scan the QR, store the recovery codes, and confirm the first authenticator code.
 3. Add a Passkey for this PC or phone from **Security**.
 4. For a free Render instance without persistent disk, set `PANEL_TOTP_SECRET` (and optionally `PANEL_RECOVERY_KEY`) before the first restart.

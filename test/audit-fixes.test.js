@@ -38,14 +38,15 @@ class FakeLogin extends EventEmitter {
 async function fixture(t, config = {}) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'sf-fix-'));
   atomicWrite(path.join(directory, 'config.json'), { timezone: 'UTC', accounts: [], discordWebhook: '', ...config });
-  const app = createApp({ directory, silent: true, connect: false, SteamUser: FakeUser, LoginSession: FakeLogin, panelTotpSecret: TOTP_SECRET });
+  const app = createApp({ directory, silent: true, connect: false, SteamUser: FakeUser, LoginSession: FakeLogin, panelTotpSecret: TOTP_SECRET, panelRecoveryKey: 'TEST-PANEL-RECOVERY' });
   await new Promise(resolve => app.server.listen(0, '127.0.0.1', resolve));
   t.after(async () => { await app.close(); fs.rmSync(directory, { recursive: true, force: true }); });
   return { app, base: `http://127.0.0.1:${app.server.address().port}` };
 }
 function cookies(res) { return (res.headers.get('set-cookie') || '').split(',').map(v => v.split(';')[0].trim()).filter(Boolean).join('; '); }
 async function session(base) {
-  const res = await fetch(base + '/api/auth/login/totp', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: totp(TOTP_SECRET) }) });
+  let res = await fetch(base + '/api/auth/login/totp', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: totp(TOTP_SECRET) }) });
+  if (res.status !== 200) res = await fetch(base + '/api/auth/login/recovery', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: 'TEST-PANEL-RECOVERY' }) });
   return { cookie: cookies(res), csrf: (await res.json()).csrf, res };
 }
 async function ownerSession(base) {

@@ -697,7 +697,7 @@ async function api(endpoint, body, {signal,retries=4}={}) {
   }
   return data;
 }
-let authMode = 'login', authRecoveryMode = false, authSetupStarted = false;
+let authMode = 'login', authRecoveryMode = false, authSetupStarted = false, authSetupKey = '';
 function bufferToB64url(buffer) { const bytes = new Uint8Array(buffer); let text = ''; for (const b of bytes) text += String.fromCharCode(b); return btoa(text).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, ''); }
 function b64urlToBuffer(value) { const padded = value.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((value.length + 3) % 4); const text = atob(padded); const out = new Uint8Array(text.length); for (let i = 0; i < text.length; i++) out[i] = text.charCodeAt(i); return out.buffer; }
 function publicKeyOptions(options) {
@@ -709,30 +709,42 @@ function publicKeyOptions(options) {
 }
 function setAuthError(message) { const el = $('authError'); if (!el) return; el.hidden = !message; el.textContent = message || ''; }
 function renderRecoveryList(target, codes) { if (!target) return; target.replaceChildren(...(codes || []).map(code => { const li = document.createElement('li'); li.textContent = code; return li; })); }
-function showLock() { resetSettingsDrafts();achievementPreviews.clear();loginSerial++;searchSerial++; csrf = ''; stopLoginPoll(); if(eventSource){try{eventSource.close();}catch{}eventSource=null;} if($('lockModal')){$('lockModal').hidden=false;$('lockModal').style.display='flex';} if($('securitySettings'))$('securitySettings').hidden=true; $('addAccModal').style.display = 'none'; closeAchModal();closeGameGallery();accounts=[];active=null;gameMediaCache.clear();renderAccountsTabs([],'');renderCardFarming(null);$('gamesGrid').replaceChildren();gamesSnapshot='';$('historyList').replaceChildren();$('searchResults').replaceChildren();$('userLabel').textContent='Unlock the panel to view your account';$('connectionDetails').textContent=''; if($('pinInput'))$('pinInput').value=''; setAuthError(''); }
+function showLock() { resetSettingsDrafts();achievementPreviews.clear();loginSerial++;searchSerial++; csrf = ''; authSetupStarted = false; authSetupKey = ''; stopLoginPoll(); if(eventSource){try{eventSource.close();}catch{}eventSource=null;} if($('lockModal')){$('lockModal').hidden=false;$('lockModal').style.display='flex';} if($('securitySettings'))$('securitySettings').hidden=true; $('addAccModal').style.display = 'none'; closeAchModal();closeGameGallery();accounts=[];active=null;gameMediaCache.clear();renderAccountsTabs([],'');renderCardFarming(null);$('gamesGrid').replaceChildren();gamesSnapshot='';$('historyList').replaceChildren();$('searchResults').replaceChildren();$('userLabel').textContent='Unlock the panel to view your account';$('connectionDetails').textContent=''; if($('pinInput'))$('pinInput').value=''; if($('setupKeyInput'))$('setupKeyInput').value=''; setAuthError(''); }
 function hideLock() { if($('lockModal')){$('lockModal').style.display='none';$('lockModal').hidden=true;} if($('securitySettings'))$('securitySettings').hidden=false; }
 async function refreshAuthScreen() {
   const status = await fetch('/api/auth/status').then(r => r.json());
   authMode = status.setupRequired ? 'setup' : 'login';
   if ($('authTitle')) $('authTitle').textContent = status.setupRequired ? 'Protect this dashboard.' : 'Welcome back.';
   if ($('authLead')) $('authLead').textContent = status.setupRequired ? 'Scan the QR with your authenticator app, save the recovery codes, then confirm the first 6-digit code.' : 'Sign in with a Passkey, a 6-digit authenticator code, or a recovery code.';
-  if ($('authSetupPanel')) $('authSetupPanel').hidden = !status.setupRequired;
+  if ($('authSetupKeyPanel')) $('authSetupKeyPanel').hidden = !status.setupRequired || authSetupStarted;
+  if ($('authSetupPanel')) $('authSetupPanel').hidden = !status.setupRequired || !authSetupStarted;
   if ($('authPasskeyBtn')) $('authPasskeyBtn').hidden = status.setupRequired || !status.hasPasskeys || !window.PublicKeyCredential;
   if ($('authRecoveryToggle')) $('authRecoveryToggle').hidden = Boolean(status.setupRequired);
-  if ($('authSubmitBtn')) $('authSubmitBtn').textContent = status.setupRequired ? 'Activate protection' : (authRecoveryMode ? 'Use recovery code' : 'Sign in');
+  if ($('authSubmitBtn')) { $('authSubmitBtn').hidden = Boolean(status.setupRequired && !authSetupStarted); $('authSubmitBtn').textContent = status.setupRequired ? 'Activate protection' : (authRecoveryMode ? 'Use recovery code' : 'Sign in'); }
+  if ($('authCodeLabel')) $('authCodeLabel').hidden = Boolean(status.setupRequired && !authSetupStarted);
+  if ($('pinInput')) $('pinInput').hidden = Boolean(status.setupRequired && !authSetupStarted);
   if ($('authCodeLabel')) $('authCodeLabel').textContent = status.setupRequired ? 'First authenticator code' : (authRecoveryMode ? 'Recovery code' : 'Authenticator code');
   if ($('pinInput')) { $('pinInput').placeholder = authRecoveryMode && !status.setupRequired ? 'XXXXX-XXXXX' : '000000'; $('pinInput').maxLength = authRecoveryMode && !status.setupRequired ? 16 : 6; }
-  if (status.setupRequired && !authSetupStarted) {
-    authSetupStarted = true;
-    const setup = await api('/api/auth/setup/begin', {});
-    if ($('authSetupSecret')) $('authSetupSecret').textContent = setup.secret;
-    if ($('authSetupQr') && setup.qrDataUrl) { $('authSetupQr').src = setup.qrDataUrl; $('authSetupQr').hidden = false; }
-    renderRecoveryList($('authSetupRecovery'), setup.recoveryCodes);
-  }
   return status;
 }
+async function beginDashboardSetup() {
+  const setupKey = ($('setupKeyInput')?.value || '').trim();
+  if (!setupKey) { setAuthError('Enter the setup key first.'); return; }
+  const setup = await api('/api/auth/setup/begin', { setupKey });
+  authSetupKey = setupKey;
+  authSetupStarted = true;
+  if ($('authSetupKeyPanel')) $('authSetupKeyPanel').hidden = true;
+  if ($('authSetupPanel')) $('authSetupPanel').hidden = false;
+  if ($('authSubmitBtn')) $('authSubmitBtn').hidden = false;
+  if ($('authCodeLabel')) $('authCodeLabel').hidden = false;
+  if ($('pinInput')) $('pinInput').hidden = false;
+  if ($('authSetupSecret')) $('authSetupSecret').textContent = setup.secret;
+  if ($('authSetupQr') && setup.qrDataUrl) { $('authSetupQr').src = setup.qrDataUrl; $('authSetupQr').hidden = false; }
+  renderRecoveryList($('authSetupRecovery'), setup.recoveryCodes);
+  setAuthError('');
+}
 async function checkAuth() { localStorage.removeItem('farmer_pin'); const serial=loginSerial,previousCsrf=csrf; try { const response=await fetch('/api/panel/session'); const data=await response.json(); if(!response.ok) throw Object.assign(new Error(data.error||'Sign in to the dashboard.'),{status:response.status}); if(serial!==loginSerial||previousCsrf!==csrf)return; csrf=data.csrf; hideLock(); await loadStatus(); await refreshSecurityPanel(); } catch { if(serial===loginSerial){ showLock(); try { await refreshAuthScreen(); } catch (e) { setAuthError(e.message); } } } }
-async function unlock() { const serial=++loginSerial;try { const code = ($('pinInput')?.value || '').trim(); const endpoint = authMode === 'setup' ? '/api/auth/setup/confirm' : (authRecoveryMode ? '/api/auth/login/recovery' : '/api/auth/login/totp'); const data=await api(endpoint, { code }); if(serial!==loginSerial)return; csrf=data.csrf; if($('pinInput'))$('pinInput').value=''; hideLock(); if (data.recoveryCodes) notice('Save these recovery codes now: ' + data.recoveryCodes.join(' ')); await loadStatus(); await refreshSecurityPanel(); } catch (e) { if(serial===loginSerial){ setAuthError(e.message); notice(e.message); } } }
+async function unlock() { const serial=++loginSerial;try { if (authMode === 'setup' && !authSetupStarted) { await beginDashboardSetup(); return; } const code = ($('pinInput')?.value || '').trim(); const endpoint = authMode === 'setup' ? '/api/auth/setup/confirm' : (authRecoveryMode ? '/api/auth/login/recovery' : '/api/auth/login/totp'); const data=await api(endpoint, authMode === 'setup' ? { code, setupKey: authSetupKey } : { code }); if(serial!==loginSerial)return; csrf=data.csrf; if($('pinInput'))$('pinInput').value=''; hideLock(); if (data.recoveryCodes) notice('Save these recovery codes now: ' + data.recoveryCodes.join(' ')); await loadStatus(); await refreshSecurityPanel(); } catch (e) { if(serial===loginSerial){ setAuthError(e.message); notice(e.message); } } }
 async function loginWithPasskey() {
   const serial=++loginSerial;
   try {
@@ -4192,6 +4204,8 @@ $('searchInput').addEventListener('keydown',event=>{
   }
 });
 if($('pinInput'))$('pinInput').addEventListener('keydown',event=>{if(event.key==='Enter')unlock();});
+if($('setupKeyInput'))$('setupKeyInput').addEventListener('keydown',event=>{if(event.key==='Enter')beginDashboardSetup().catch(e=>setAuthError(e.message));});
+if($('authSetupKeyBtn'))$('authSetupKeyBtn').addEventListener('click',()=>beginDashboardSetup().catch(e=>setAuthError(e.message)));
 if($('authPasskeyBtn'))$('authPasskeyBtn').addEventListener('click',()=>loginWithPasskey());
 if($('authRecoveryToggle'))$('authRecoveryToggle').addEventListener('click',async()=>{authRecoveryMode=!authRecoveryMode;await refreshAuthScreen();});
 if($('addPasskeyBtn'))$('addPasskeyBtn').addEventListener('click',()=>addPasskey());
