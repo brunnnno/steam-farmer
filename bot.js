@@ -131,7 +131,12 @@ function createApp(options = {}) {
     const password = process.env.PANEL_PASSWORD || crypto.randomBytes(18).toString('base64url');
     if (password.length < 12 || password.length > 256) throw new Error('PANEL_PASSWORD must contain 12 to 256 characters.');
     cfg.panelAuth = hashPassword(password);
-    if (!process.env.PANEL_PASSWORD && !options.silent) console.log(`Initial dashboard password (save it): ${password}`);
+    if (!process.env.PANEL_PASSWORD && !options.silent) {
+      const passwordFile = path.join(directory, 'initial-panel-password.txt');
+      fs.writeFileSync(passwordFile, password + '\n', { mode: 0o600 });
+      try { fs.chmodSync(passwordFile, 0o600); } catch {}
+      console.log(`Initial dashboard password saved to ${passwordFile} (mode 0600). It is not printed here.`);
+    }
   }
   save();
   vault.onChange=save;
@@ -382,14 +387,17 @@ function createApp(options = {}) {
         return { outcome: 'already' };
       }
       const singleSel = [{ apiname: item.apiname, action: item.action }];
-      const plan = prepareChanges(snap, id, singleSel, recs, undefined, { bulk: true, resetCounters: item.action === 'remove', allowRetoggle: true });
+      const plan = prepareChanges(snap, id, singleSel, recs, undefined, { bulk: false, resetCounters: item.action === 'remove', allowRetoggle: true });
       const hasSchema = await operations.schema();
-      const r = await changesWrite(client, id, singleSel, { skipRestorePoint: true, expectedRevision: plan.revision, bulk: true, resetCounters: item.action === 'remove', allowRetoggle: true, overrideCooldown: true, stealth: Boolean(stealth), readHistory: () => operations.latest(identity, id), beforeSend: async p => hasSchema ? operations.reserve(identity, p, { overrideCooldown: true }) : cleanOperation({ ...p, operationId: crypto.randomUUID(), checkedAt: new Date().toISOString(), outcome: 'requested' }) });
+      const r = await changesWrite(client, id, singleSel, { skipRestorePoint: true, expectedRevision: plan.revision, bulk: false, resetCounters: item.action === 'remove', allowRetoggle: true, overrideCooldown: true, stealth: Boolean(stealth), readHistory: () => operations.latest(identity, id), beforeSend: async p => hasSchema ? operations.reserve(identity, p, { overrideCooldown: true }) : cleanOperation({ ...p, operationId: crypto.randomUUID(), checkedAt: new Date().toISOString(), outcome: 'requested' }) });
       if (hasSchema) try { await operations.finish(identity, r); } catch {}
       st.webSessionVersion++; achievementCache.clear();
-      // Antes se contaba como hecho (y se notificaba "🏆") aunque Steam no lo confirmara.
-      // Ahora un resultado no confirmado se reintenta; el reintento relee y se salta si ya quedó aplicado.
       if (r?.outcome !== 'confirmed') throw Object.assign(fail(r?.message || 'Steam did not confirm the scheduled change.'), { code: 'not_confirmed' });
+      const verifySnap = await progressSnapshotRead(client, id);
+      const verifyView = parseSnapshot(verifySnap, id);
+      const verified = verifyView.achievements.find(a => a.apiname === item.apiname);
+      const wantUnlocked = item.action !== 'remove';
+      if (!verified || verified.unlocked !== wantUnlocked) throw Object.assign(fail('Steam did not confirm the scheduled achievement state on a fresh read.'), { code: 'not_confirmed' });
       try {
         const achRow = view.achievements.find(a => a.apiname === item.apiname);
         const pctCached = percentageCache.get(String(id) + ':api') || percentageCache.get(String(id) + ':titles');
@@ -476,7 +484,7 @@ const staticFiles = new Map(Object.entries({ '/': ['index.html', 'text/html'], '
       timestamp: new Date().toISOString()
     });
   }
-  const ownerCookieKey = crypto.createHash('sha256').update('sf-owner-isolation-v1:' + String(cfg.panelAuth || 'default')).digest();
+  const ownerCookieKey = crypto.createHash('sha256').update('sf-owner-isolation-v1:' + JSON.stringify(cfg.panelAuth || { fallback: 'default' })).digest();
   function signOwnedCookie(ownedSet, isAdmin = false) {
     const ids = [...new Set([...(ownedSet || [])].map(String).filter(Boolean))].slice(0, 16);
     const payload = Buffer.from(JSON.stringify({ ids, adm: Boolean(isAdmin) })).toString('base64url');
@@ -488,7 +496,9 @@ const staticFiles = new Map(Object.entries({ '/': ['index.html', 'text/html'], '
     if (!m) return { ids: new Set(), isAdmin: false };
     const [payload, sig] = m[1].split('.');
     const expected = crypto.createHmac('sha256', ownerCookieKey).update(payload).digest('base64url');
-    if (sig !== expected) return { ids: new Set(), isAdmin: false };
+    const sigBuf = Buffer.from(String(sig));
+    const expectedBuf = Buffer.from(expected);
+    if (sigBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(sigBuf, expectedBuf)) return { ids: new Set(), isAdmin: false };
     try {
       const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
       return {
@@ -511,7 +521,7 @@ const staticFiles = new Map(Object.entries({ '/': ['index.html', 'text/html'], '
     return {
       accounts: acctList.map(publicAccount),
       isAdminSession: Boolean(sess?.isAdmin),
-      totalServerAccounts: cfg.accounts.length,
+      ...(sess?.isAdmin ? { totalServerAccounts: cfg.accounts.length } : {}),
       demoCatalog: DEMO_CATALOG,
       timezone: cfg.timezone,
       webhookConfigured: Boolean(cfg.discordWebhook),
@@ -942,17 +952,15 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
   function getAccount(req, url, data = {}) {
     const id = data.accountId || url.searchParams.get('accountId');
     if (!id) throw fail('Select an account explicitly.');
-    const acc = cfg.accounts.find(a => a.id === id); if (!acc) throw fail('Account not found.', 404);
+    const acc = cfg.accounts.find(a => a.id === id);
     if (req && req.headers) {
-      try {
-        const { session: sess } = panelSession(req);
-        if (sess && !sess.isAdmin && !(sess.ownedAccounts instanceof Set && sess.ownedAccounts.has(acc.id))) {
-          throw fail('This account is not linked to your browser session. Sign in with your own Steam account.', 403);
-        }
-      } catch (e) {
-        if (e.status === 403) throw e;
+      const { session: sess } = panelSession(req);
+      if (!acc || (!sess.isAdmin && !(sess.ownedAccounts instanceof Set && sess.ownedAccounts.has(acc.id)))) {
+        throw fail('Account not found.', 404);
       }
+      return acc;
     }
+    if (!acc) throw fail('Account not found.', 404);
     return acc;
   }
   function publicAccount(acc) {
@@ -1027,10 +1035,7 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
   }
   function findAttempt(id, owner) {
     const a = attempts.get(id);
-    if (!a) throw fail('Login attempt not found.', 404);
-    if (a.owner !== owner && sessions.has(owner) && a.phase !== 'cancelled') {
-      a.owner = owner;
-    }
+    if (!a || a.owner !== owner) throw fail('Login attempt not found.', 404);
     return a;
   }
   function attemptView(a) {
@@ -1046,7 +1051,7 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
       accountId: a.accountId || null
     };
   }
-  async function startLogin(data, owner) {
+  async function startLogin(data, owner, req = null) {
     const isQr = Boolean(data.qr || data.mode === 'qr');
     rate(`steam:${owner}`, 12, 5 * 60000);
     for (const [id, a] of attempts) if (a.owner === owner && ['starting', 'qr', 'scanned', 'guard', 'waiting'].includes(a.phase)) cancelAttempt(id);
@@ -1064,7 +1069,7 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
       throw fail('Enter your Steam login name and password.');
     }
     let existing;
-    if (data.accountId) existing = getAccount(null, new URL('http://localhost'), data);
+    if (data.accountId) existing = getAccount(req, new URL('http://localhost'), data);
     if(!existing&&cfg.accounts.length>=8)throw fail('Maximum 8 saved profiles on the free-plan memory budget.',409);
     if (existing && isEnvironmentAccount(existing)) throw fail('This account uses STEAM_REFRESH_TOKEN in Render. Update that variable to replace its session.', 409);
     const login = new Session(EAuthTokenPlatformType.SteamClient, { machineFriendlyName: 'SteamFarmer personal', machineId: true });
@@ -1101,8 +1106,13 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
         const resolvedDisplayName = name || String(login.accountName || '').trim() || `Steam QR (${steamid.slice(-4)})`;
         let acc = a.targetId
           ? cfg.accounts.find(acc => acc.id === a.targetId)
-          : (cfg.accounts.find(acc => !isEnvironmentAccount(acc) && (acc.mySteamID === steamid || (resolvedAccountName && String(acc.user||'').toLowerCase() === resolvedAccountName.toLowerCase())))
-            || cfg.accounts.find(acc => acc.mySteamID === steamid || (resolvedAccountName && String(acc.user||'').toLowerCase() === resolvedAccountName.toLowerCase())));
+          : (cfg.accounts.find(acc => acc.mySteamID === steamid)
+            || cfg.accounts.find(acc => !acc.mySteamID && resolvedAccountName && String(acc.user || '').toLowerCase() === resolvedAccountName.toLowerCase()));
+        if (acc && !a.targetId) {
+          const ownerSess = sessions.get(a.owner);
+          const owns = Boolean(ownerSess && (ownerSess.isAdmin || (ownerSess.ownedAccounts instanceof Set && ownerSess.ownedAccounts.has(acc.id))));
+          if (!owns && acc.mySteamID && acc.mySteamID !== steamid) throw Error('Account identity mismatch');
+        }
         if (a.targetId && (!acc || (acc.mySteamID && acc.mySteamID !== steamid))) throw Error('Account identity mismatch');
         if (a.targetId && acc && isEnvironmentAccount(acc)) throw Error('Account managed through an environment variable');
         const fresh = !acc;
@@ -1257,9 +1267,12 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
           'X-Accel-Buffering': 'no'
         });
         res.write(':\n\n');
-        if (accountId && !cfg.accounts.some(a => a.id === accountId)) {
-          res.write('data: {"error":"no_bot"}\n\n');
-          return res.end();
+        if (accountId) {
+          const acc = cfg.accounts.find(a => a.id === accountId);
+          if (!acc || (!session.isAdmin && !(session.ownedAccounts instanceof Set && session.ownedAccounts.has(accountId)))) {
+            res.write('data: {"error":"no_bot"}\n\n');
+            return res.end();
+          }
         }
         const sendUpdate = (customEvent = null) => {
           try {
@@ -1340,7 +1353,7 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
         const loginData = (url.pathname === '/api/steam/qr' || url.pathname === '/api/steam/qr-start')
           ? { ...data, qr: true, mode: 'qr' }
           : data;
-        const view = await startLogin(loginData, token);
+        const view = await startLogin(loginData, token, req);
         if (view.phase === 'authenticated' && view.accountId) {
           session.ownedAccounts ||= new Set();
           session.ownedAccounts.add(view.accountId);
@@ -1641,7 +1654,7 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
         return json(res,200,result);
       }
       if(url.pathname==='/api/cluster/status'&&req.method==='GET'){
-        const pubAccounts=cfg.accounts.map(publicAccount);
+        const pubAccounts=visibleAccountsForSession(session).map(publicAccount);
         return json(res,200,{
           totalAccounts:pubAccounts.length,
           connectedCount:pubAccounts.filter(a=>a.connected).length,
@@ -1655,7 +1668,7 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
         const clusterAction=text(String(data.action||'start_all'),32);
         if(!['start_all','resume_all','pause_all','cards_on_all'].includes(clusterAction))throw fail('Unknown cluster action.',400);
         let affected=0;
-        for(const acc of cfg.accounts){
+        for(const acc of visibleAccountsForSession(session)){
           const st=stateFor(acc.id);
           if(clusterAction==='pause_all'){
             st.isPaused=true;acc.paused=true;farming(acc,true);affected++;
@@ -1670,7 +1683,7 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
           }
         }
         save();
-        const pubAccounts=cfg.accounts.map(publicAccount);
+        const pubAccounts=visibleAccountsForSession(session).map(publicAccount);
         return json(res,200,{
           success:true,
           action:clusterAction,
@@ -2312,7 +2325,7 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
         const { st } = ensureAccountServices(acc);
         try {
           const resData = await st.levelOptimizer.craftBadge(data.appId || 730, data.series || 1, data.borderColor || 0);
-          return json(res, 200, resData);
+          return json(res, resData?.success ? 200 : 409, resData);
         } catch (err) {
           return json(res, 400, { success: false, error: err.message });
         }
@@ -2861,7 +2874,7 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
         const forceFreshTimestamp=Boolean(data.forceFreshTimestamp)||data.bulkAction==='refresh_dates',preserveRetainedDates=Boolean(data.preserveRetainedDates);
         const bulkAction=data.bulkAction!==undefined?text(String(data.bulkAction),32):(wipeStats&&!Array.isArray(data.selection)?'lock_all':undefined);
         if(bulkAction&&!['unlock_all','lock_all','refresh_dates'].includes(bulkAction))throw fail('Select unlock_all or lock_all for bulk achievement operations.',400);
-        const bulk=Boolean(data.bulk||bulkAction||directApply||forceFreshTimestamp||(Array.isArray(data.selection)&&data.selection.length>32)),resetCounters=Boolean(data.resetCounters||wipeStats),allowRetoggle=Boolean(data.allowRetoggle)||bulk,overrideCooldown=data.overrideCooldown!==false,stealth=Boolean(data.stealth);
+        const bulk=Boolean(data.bulk||bulkAction||directApply||forceFreshTimestamp||(Array.isArray(data.selection)&&data.selection.length>32)),resetCounters=Boolean(data.resetCounters||wipeStats),allowRetoggle=Boolean(data.allowRetoggle)||bulk,overrideCooldown=data.overrideCooldown===true||bulk,stealth=Boolean(data.stealth);
         const filterNames=Array.isArray(data.filterNames)?data.filterNames.slice(0,8192).map(v=>text(String(v),256)):undefined;
         const selected=bulkAction&&!Array.isArray(data.selection)?null:changeSelection(data.selection,{bulk});
         rate(`reviewed-${preview?'preview':'write'}:${acc.id}`,preview?30:20,60000);
@@ -2876,7 +2889,7 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
         if(data.confirmed!==true)throw fail('Explicitly confirm the exact reviewed changes before sending.');
         if(experimentBusy.has(acc.id))throw fail('An achievement operation is already running.',409);
         const hasSchema=await operations.schema();
-        if(!hasSchema&&!directApply)throw fail('Persistent reviewed-operation reservations must be installed first.',503);
+        if(!hasSchema&&(!directApply||journal.persistent))throw fail('Persistent reviewed-operation reservations must be installed first.',503);
         const existingJob=timedManager.status(acc.id,id);
         if(existingJob?.active){
           console.log(`[TimedSync] Manual achievement changes detected on app ${id}. Cancelling pending timed schedule.`);
@@ -3192,11 +3205,12 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
       }
       if (['/api/unlock-batch', '/api/lock-batch', '/api/queue-achievements'].includes(url.pathname) && req.method === 'POST') throw fail(WRITE_UNAVAILABLE, 501);
       if (url.pathname === '/api/set-webhook' && req.method === 'POST') {
+        if (!session.isAdmin) throw fail('Only the dashboard owner can change the global Discord webhook.', 403);
         const target = text(data.webhook || '', 512);
         if (target && !/^https:\/\/(discord\.com|discordapp\.com)\/api\/webhooks\/\d+\/[A-Za-z0-9_-]+$/.test(target)) throw fail('Enter an official HTTPS Discord webhook URL.');
         cfg.discordWebhook = target; save(); if (target) await webhook('SteamFarmer connected', 'Webhook configured directly with Discord.'); return json(res, 200, { success: true });
       }
-      const routes = ['/api/account/remove', '/api/steam/logout', '/api/steam/web-session', '/api/add', '/api/load-owned', '/api/discovery-queue', '/api/remove', '/api/clear-all', '/api/apply-preset', '/api/toggle', '/api/clear-collision', '/api/persona', '/api/custom-status', '/api/toggle-cards', '/api/claim-free', '/api/set-sleep', '/api/chat-admins'];
+      const routes = ['/api/account/remove', '/api/steam/logout', '/api/steam/web-session', '/api/add', '/api/load-owned', '/api/discovery-queue', '/api/remove', '/api/clear-all', '/api/apply-preset', '/api/toggle', '/api/clear-collision', '/api/persona', '/api/custom-status', '/api/toggle-cards', '/api/cards/rescan', '/api/claim-free', '/api/set-sleep', '/api/chat-admins'];
       if (req.method !== 'POST' || !routes.includes(url.pathname)) throw fail('Route not found.', 404);
       const acc = getAccount(req, url, data); const st = stateFor(acc.id);
       if (isEnvironmentAccount(acc) && ['/api/account/remove', '/api/steam/logout'].includes(url.pathname)) throw fail('To forget this account, remove STEAM_REFRESH_TOKEN in Render and redeploy. Use Pause to stop activity.', 409);
@@ -3358,7 +3372,10 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
         case '/api/set-sleep': {
           if (typeof data.enabled !== 'boolean') throw fail('Invalid sleep schedule state.');
           const zone = text(data.timezone || cfg.timezone, 64); try { new Intl.DateTimeFormat('en', { timeZone: zone }); } catch { throw fail('Invalid time zone.'); }
-          acc.sleepMode = { enabled: data.enabled, start: hour(data.start), end: hour(data.end) }; cfg.timezone = zone; save(); cfg.accounts.forEach(farming); break;
+          acc.sleepMode = { enabled: data.enabled, start: hour(data.start), end: hour(data.end) };
+          if (session.isAdmin) cfg.timezone = zone;
+          else if (zone !== cfg.timezone) throw fail('Only the dashboard owner can change the shared timezone.', 403);
+          save(); cfg.accounts.forEach(farming); break;
         }
         case '/api/chat-admins': {
           if (!Array.isArray(data.steamids) || data.steamids.length > 20 || data.steamids.some(id => typeof id !== 'string' || !/^7656119\d{10}$/.test(id))) throw fail('Enter valid SteamID64s.');
@@ -3470,7 +3487,6 @@ if (require.main === module) {
   if (process.env.ENABLE_ENV_AUTOLOGIN !== '1') {
     delete process.env.STEAM_REFRESH_TOKEN;
     delete process.env.STEAM_ACCOUNT_ID;
-    delete process.env.APP_DATABASE_URL;
   }
   const port = Number(process.env.PORT || 8000);
   const host = process.env.HOST || (process.env.RENDER ? '0.0.0.0' : '127.0.0.1');

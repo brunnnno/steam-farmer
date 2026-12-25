@@ -485,7 +485,7 @@ Completed against main 59dcbf1c7cf111075379187e8a2d7f6fcfb11991 plus the reviewe
 
 `npm run check`, `npm test`: 256 tests pass; npm audit --omit=dev reports zero production vulnerabilities. Coverage includes authentication/CSRF, persistence and startup restore, Steam sources/rarity, cached reads, farming settings, schedule validation, profile/session races, progress writers and selection/removal. Mocks exercise exact protocol planning, serialization and independent verification; they do not prove every publisher supports writes.
 
-`node --max-old-space-size=192 --max-semi-space-size=8 scripts/changes-memory-smoke.js`: 8,192 synthetic achievements, 32 counters, 64 effects and eight planning/verification passes; sampled peak RSS 149.2 MiB, about 156 MB.
+The historical `scripts/changes-memory-smoke.js` helper is no longer in this repository. Current memory verification uses `npm run test:memory` (`scripts/memory-smoke.js`).
 
 `node --max-old-space-size=192 --max-semi-space-size=8 scripts/memory-smoke.js`: 64 requests, five admitted and 59 rejected while busy; sampled peak RSS 234.2 MiB, about 246 MB. Both sent zero Steam writes. These measured synthetic workloads remain below the requested 500 MB; they are not a worst-case production guarantee. No connection, cache or concurrency budgets were increased. Admission still stops new work at 360 MiB RSS, and Node keeps the 192/8 MiB heap settings.
 

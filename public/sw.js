@@ -23,7 +23,13 @@ self.addEventListener('notificationclick', event => {
   const url = event.notification.data?.url || '/';
   event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
     for (const client of list) {
-      if ('focus' in client) return client.focus();
+      if ('focus' in client) {
+        const focused = () => client.focus();
+        if (typeof client.navigate === 'function' && url && url !== '/') {
+          return client.navigate(url).then(focused, focused);
+        }
+        return focused();
+      }
     }
     return self.clients.openWindow(url);
   }));
