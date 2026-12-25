@@ -4,7 +4,7 @@ Web control room for Steam session farming, automatic trading-card drops, and co
 
 ## Key Features
 
-- **Steam onboarding without saving the Steam password**: Open the dashboard and click **+ Add Account** to sign in with a Steam account and Steam Guard code, or with a QR code. Sessions are encrypted locally in the server vault and can be signed out or removed at any time.
+- **Steam onboarding without saving the Steam password**: Open the dashboard, complete the personal security setup, and connect your personal Steam account with Steam Guard or a QR code. Sessions are encrypted locally in the server vault and can be signed out or removed at any time. The panel keeps a single personal account.
 - **Dashboard access**: The panel stays closed until the owner enrolls. First visit shows a setup screen: scan the TOTP QR, save the 8 recovery codes, confirm the first 6-digit code, then optionally add a Passkey. Daily login is Passkey, authenticator code, or a one-time recovery code. There is no guest session and no dashboard password.
 - **1-Click Achievement Unlock & Lock (SamRewritten Protocol)**:
   - **Unlock / Lock Individual Achievements**: Instant 1-click toggle per achievement row via `CMsgClientStoreUserStats2`.
@@ -34,7 +34,7 @@ Web control room for Steam session farming, automatic trading-card drops, and co
 npm ci
 npm start
 ```
-Open `http://127.0.0.1:8000` in your browser. Complete the security setup, then use **+ Add Account** to connect a Steam account.
+Open `http://127.0.0.1:8000` in your browser. Complete the security setup, then connect your personal Steam account.
 
 ### Render Deployment
 - **Build Command**: `npm ci --omit=dev`
@@ -47,7 +47,7 @@ Optional environment variables:
 - `PANEL_RECOVERY_KEY`: Optional persistent recovery key for the same restart case. Unlike the 8 one-time codes, this env key is not consumed.
 - `APP_DATABASE_URL` and `APP_STATE_KEY`: PostgreSQL persistence for encrypted panel state. These are independent of Steam autologin.
 - `ACHIEVEMENT_DATABASE_URL`: Persistent achievement write history and timed-job tables.
-- `ENABLE_ENV_AUTOLOGIN=1`: Set to `1` only if you want `STEAM_REFRESH_TOKEN` to auto-load a default account on startup. By default, Steam tokens from the environment are ignored so any user can sign in through the web UI.
+- `ENABLE_ENV_AUTOLOGIN=1`: Set to `1` only if you want `STEAM_REFRESH_TOKEN` to auto-load the personal account on startup. By default, Steam tokens from the environment are ignored so you can sign in through the web UI.
 
 ## Testing & Verification
 ```sh

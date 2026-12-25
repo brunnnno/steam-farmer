@@ -604,6 +604,7 @@ test('SamRewritten tabs, live 1-click controls, Invert page, Statistics editor, 
   assert.match(cssText,/@media\s*\(max-width:\s*768px\)/);
   assert.match(cssText,/@media\s*\(max-width:\s*600px\)/);
   assert.match(cssText,/#lockModal\.auth-screen\s*\{[^}]*display:\s*flex/);
+  assert.doesNotMatch(cssText,/#lockModal\s*\{[^}]*display:\s*none\s*!important/);
   assert.equal(w.document.getElementById('authPasskeyBtn')?.textContent,'Sign in with Passkey');
   assert.ok(w.document.getElementById('securityPanel'));
   assert.equal(w.document.getElementById('ownerUnlockNavBtn'),null);
@@ -614,7 +615,7 @@ test('SamRewritten tabs, live 1-click controls, Invert page, Statistics editor, 
   assert.ok(w.document.getElementById('marketIdentitySecretInput'));
 });
 
-test("Guest Demo / Showcase Mode, View Selector, Sound & Streamer Mode, Net Estimator, Badge Crafter, Cluster & Showcase Card work end-to-end", async t => {
+test("Personal single-account panel, View Selector, Sound & Streamer Mode, Net Estimator, Badge Crafter work end-to-end", async t => {
   const demoRows = [
     { apiname: "TF_MYTHIC", name: "First Do No Harm", description: "Score highest without killing", unlocked: false, percent: 3.1, tier: "Mythic" },
     { apiname: "TF_COMMON", name: "Sentry Gunner", description: "10 sentry kills", unlocked: true, percent: 64.2, tier: "Common" }
@@ -665,12 +666,16 @@ test("Guest Demo / Showcase Mode, View Selector, Sound & Streamer Mode, Net Esti
   w.testUI.activate(null);
   await w.testUI.load();
 
-  // 1. Verify Guest Page Reorganization (No fake metrics, session controls hidden, library directly below 6 feature cards) & Pure i18n
-  const saasLanding = w.document.getElementById("saasLandingSection");
+  // 1. Verify personal single-account empty state: connect flow, no ads, no multi-account controls
+  assert.equal(w.document.getElementById("saasLandingSection"), null);
+  assert.equal(w.document.getElementById("clusterPanelBox"), null);
+  assert.equal(w.document.querySelector(".btn-add-acc-highlight"), null);
+  assert.doesNotMatch(w.document.body.textContent, /\+ Add Account|\+ Agregar Cuenta|MULTI-ACCOUNT IDLE CLUSTER/);
+  const connectSection = w.document.getElementById("personalConnectSection");
   const libSection = w.document.getElementById("librarySection");
-  assert.ok(saasLanding && libSection);
-  assert.equal(saasLanding.hidden, false);
-  const mainEls = Array.from(saasLanding.parentNode.children); assert.equal(mainEls[mainEls.indexOf(saasLanding) + 1], libSection);
+  assert.ok(connectSection && libSection);
+  assert.equal(connectSection.hidden, false);
+  assert.equal(libSection.hidden, true);
   assert.equal(w.document.getElementById("playBtn").hidden, true);
   assert.equal(w.document.getElementById("cardsBtn").hidden, true);
   assert.equal(w.document.getElementById("personaBtn").hidden, true);
@@ -678,47 +683,24 @@ test("Guest Demo / Showcase Mode, View Selector, Sound & Streamer Mode, Net Esti
   assert.equal(w.document.getElementById("accountsBarSection").hidden, true);
   assert.equal(w.document.getElementById("gameControlsSection").hidden, true);
   assert.equal(w.document.getElementById("headerGuestConnectBtn").hidden, false);
+  assert.equal(w.document.getElementById("demoBannerContainer").textContent, "");
+  assert.equal(w.document.querySelectorAll("#gamesGrid .demo-card").length, 0);
 
-  // Verify pure English default (no mixed Spanish+English) and immediate pure Spanish translation via #langSelect
-  assert.equal(w.document.getElementById("landingHeroTitle").textContent, "Autonomous Steam Cloud Control Room");
-  assert.match(w.document.getElementById("demoBannerContainer").textContent, /Demo Mode: Connect your Steam account to apply changes live/);
+  assert.equal(w.document.getElementById("btnPersonalConnect").textContent, "Connect Steam");
   const langSelect = w.document.getElementById("langSelect");
   langSelect.value = "es";
   langSelect.dispatchEvent(new w.Event("change"));
-  assert.equal(w.document.getElementById("landingHeroTitle").textContent, "Tu Centro de Control Autónomo para Steam");
-  assert.match(w.document.getElementById("demoBannerContainer").textContent, /Modo Demostración: Conecta tu cuenta de Steam para aplicar cambios en vivo/);
+  assert.equal(w.document.getElementById("btnPersonalConnect").textContent, "Conectar Steam");
 
-  assert.equal(w.document.querySelectorAll(".landing-feature-card").length, 6);
-  assert.equal(w.document.querySelectorAll(".floating-card").length, 3);
+  assert.equal(w.document.querySelectorAll(".landing-feature-card").length, 0);
+  assert.equal(w.document.querySelectorAll(".floating-card").length, 0);
   assert.equal(w.document.querySelectorAll(".glow-blob").length, 0);
-  assert.equal(w.document.querySelectorAll(".landing-trust-row .trust-item").length, 4);
   assert.ok(w.document.querySelector(".corner-toolbar #langSelect"));
   assert.ok(w.document.querySelector(".corner-toolbar #btnOledTheme"));
-  const demoCards = w.document.querySelectorAll("#gamesGrid .demo-card");
-  assert.equal(demoCards.length, 4);
-  assert.match(w.document.getElementById("gamesGrid").textContent, /Team Fortress 2/);
-  assert.match(w.document.getElementById("gamesGrid").textContent, /Counter-Strike 2/);
-  assert.match(w.document.getElementById("gamesGrid").textContent, /Portal 2/);
-  assert.match(w.document.getElementById("gamesGrid").textContent, /Left 4 Dead 2/);
-
-  // 2. Open TF2 achievement modal in Guest Demo Mode and verify Demo banner, Rarity filter, INT/FLOAT Stats & Timed tab
-  demoCards[0].querySelector(".btn-card-ach").click();
-  await new Promise(r => setImmediate(r));
-  assert.equal(w.document.getElementById("achModal").style.display, "flex");
-  assert.match(w.document.getElementById("achReadMessage").textContent, /Modo Demostración/);
-  w.testUI.filter("rarity", "mythic");
-  assert.equal(w.document.querySelectorAll("#achListContainer .ach-item").length, 1);
-  assert.match(w.document.querySelector("#achListContainer .ach-title").textContent, /First Do No Harm/);
-
-  w.document.getElementById("tabStatsBtn").click();
-  await new Promise(r => setImmediate(r));
-  assert.match(w.document.getElementById("statsListContainer").textContent, /Total Eliminations/);
-  assert.match(w.document.getElementById("statsListContainer").textContent, /FLOAT/);
-
-  w.document.getElementById("tabToolsBtn").click();
-  await new Promise(r => setImmediate(r));
-  assert.match(w.document.getElementById("timedStatusText").textContent, /Modo Demostración/);
-  w.testUI.close();
+  w.document.getElementById("btnPersonalConnect").click();
+  assert.equal(w.document.getElementById("addAccModal").style.display, "flex");
+  assert.match(w.document.getElementById("addAccModal").textContent, /Connect your Steam account/);
+  w.document.getElementById("addAccModal").style.display = "none";
 
   // 3. Verify Library View Selector (Grid vs Compact List)
   const gridEl = w.document.getElementById("gamesGrid");
@@ -758,7 +740,7 @@ test("Guest Demo / Showcase Mode, View Selector, Sound & Streamer Mode, Net Esti
   });
   w.testUI.select("acc1");
   await w.testUI.load();
-  assert.equal(w.document.getElementById("saasLandingSection").hidden, true);
+  assert.equal(w.document.getElementById("personalConnectSection").hidden, true);
   assert.match(w.document.getElementById("userLabel").textContent, /BrunoMain/);
   assert.match(w.document.getElementById("connectionDetails").textContent, /76561198012345678/);
 
@@ -793,7 +775,9 @@ test("Guest Demo / Showcase Mode, View Selector, Sound & Streamer Mode, Net Esti
   assert.ok(w.document.querySelector(".badge-calc-btn"));
   assert.ok(w.document.querySelector("footer.pro-footer"));
   assert.match(w.document.querySelector("footer.pro-footer").textContent, /v3\.1\.0/);
-  assert.match(w.document.querySelector("footer.pro-footer").textContent, /github\.com\/brunnnno\/steam-farmer/);
+  assert.match(w.document.querySelector("footer.pro-footer").textContent, /Estado de la Red de Steam|Steam Network Status/);
+  assert.equal(w.document.querySelector('footer.pro-footer a[href="https://steamstat.us/"]')?.getAttribute("href"), "https://steamstat.us/");
+  assert.doesNotMatch(w.document.querySelector("footer.pro-footer").innerHTML, /github\.com\/brunnnno\/steam-farmer/);
   // 8. Verify Connected Layout Visibility, SAM In-Game inspect-start/inspect-stop, SEO Meta tags, Keyboard Shortcuts ('/' & Escape), and Offline/Online Banner
   assert.equal(w.document.getElementById("playBtn").hidden, false);
   assert.equal(w.document.getElementById("cardsBtn").hidden, false);
@@ -886,7 +870,7 @@ test("Guest Demo / Showcase Mode, View Selector, Sound & Streamer Mode, Net Esti
   assert.match(fullCss, /\.corner-toolbar/);
   assert.match(fullCss, /\.utility-bar/);
   assert.match(fullCss, /\.ach-table/);
-  assert.match(fullCss, /\.landing-trust-row/);
+  assert.match(fullCss, /\.personal-connect/);
 
   // 10. Verify Force Resume (Clear Collision) on #playBtn and Cancel All Active Schedules (#cancelAllTimedBtn)
   const uiActionCalls = [];
@@ -1031,14 +1015,15 @@ test("Guest Demo / Showcase Mode, View Selector, Sound & Streamer Mode, Net Esti
   assert.equal(depTreeBtn.classList.contains("active"), true);
   assert.deepEqual([...w.document.querySelectorAll("#achTableBody .ach-title")].map(e => e.textContent), ["Chapter 1", "Chapter 2"]);
 
-  // 13. Verify v55: 1:1 i18n key parity, Spanish SAM modal translations, Reset Stats on Lock toggle (#samResetStatsOnLockToggle), 32-game value banner (#landingValueBanner), and empty leaderboard message
+  // 13. Verify v55: 1:1 i18n key parity, Spanish SAM modal translations, Reset Stats on Lock toggle (#samResetStatsOnLockToggle), and personal connect copy
   const appJsSource = fs.readFileSync(path.join(__dirname, "../public/app.js"), "utf8");
   const esKeys = [...appJsSource.slice(appJsSource.indexOf("es: {"), appJsSource.indexOf("en: {")).matchAll(/^\s*([A-Za-z0-9_]+):/gm)].map(m => m[1]);
   const enKeys = [...appJsSource.slice(appJsSource.indexOf("en: {"), appJsSource.indexOf("function t(key)")).matchAll(/^\s*([A-Za-z0-9_]+):/gm)].map(m => m[1]);
   assert.deepEqual(esKeys.slice(1), enKeys.slice(1), "i18n.es and i18n.en must have 100% 1:1 key parity");
 
   assert.ok(w.document.getElementById("samResetStatsOnLockToggle")?.checked, "samResetStatsOnLockToggle must exist and be checked by default");
-  assert.match(w.document.getElementById("landingValueBanner").textContent, /32 JUEGOS DE STEAM EN SIMULTÁNEO|32 Steam Games Simultaneously/i);
+  assert.equal(w.document.getElementById("landingValueBanner"), null);
+  assert.ok(w.document.getElementById("personalConnectSection"));
   assert.equal(w.document.querySelector('[data-event-4]').textContent, "Actualizar");
   assert.equal(w.document.querySelector('[data-event-5]').textContent, "Cerrar");
   assert.equal(w.document.getElementById("undoLastOperationBtn").textContent, "Deshacer último cambio");
@@ -1458,4 +1443,23 @@ test('queue manager on a job card stays open after the card is redrawn and offer
   manage.dispatchEvent(new w.Event('toggle'));
   w.testUI.renderJobs(account);
   assert.equal(d.querySelector('.sched-queue-manage').open, true, 'redraw keeps the manager open');
+});
+
+test('personal panel has no add-account controls and operates on the single configured account', async t => {
+  const html = fs.readFileSync(path.join(__dirname, '../public/index.html'), 'utf8');
+  assert.equal(html.includes('+ Add Account'), false);
+  assert.equal(html.includes('saasLandingSection'), false);
+  assert.equal(html.includes('clusterPanelBox'), false);
+  assert.ok(html.includes('personalConnectSection'));
+  const account = { id: 'solo', name: 'Personal', user: 'owner', connected: true, games: [730], gameNames: { 730: 'Counter-Strike 2' }, cardDropGames: [], sleepMode: { enabled: false, start: 3, end: 8 } };
+  const w = ui(t, url => url === '/api/status' ? { accounts: [account], presets: [], timezone: 'UTC' } : {});
+  w.testUI.authenticate();
+  await w.testUI.load();
+  assert.equal(w.document.getElementById('personalConnectSection').hidden, true);
+  assert.equal(w.document.getElementById('accountsBarSection').hidden, false);
+  assert.equal(w.document.querySelector('.btn-add-acc-highlight'), null);
+  assert.equal(w.document.getElementById('accountsTabsContainer').querySelectorAll('button').length, 0);
+  assert.match(w.document.getElementById('userLabel').textContent, /Personal/);
+  assert.equal(w.document.getElementById('playBtn').hidden, false);
+  assert.equal(w.document.getElementById('librarySection').hidden, false);
 });

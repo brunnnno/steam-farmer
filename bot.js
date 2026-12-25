@@ -3,7 +3,6 @@ const fs = require('node:fs');
 const path = require('node:path');
 const http = require('node:http');
 const crypto = require('node:crypto');
-const zlib = require('node:zlib');
 const SteamUser = require('steam-user');
 if (SteamUser?.prototype && !SteamUser.prototype.__sfWebLogOnGuarded) {
   const origWebLogOn = SteamUser.prototype.webLogOn;
@@ -71,6 +70,8 @@ const { buildHealthReport } = require('./lib/account-health');
 const { generateVapidKeys, validateSubscription, sendWebPush } = require('./lib/web-push');
 const { ResultCache } = require('./lib/cache');
 const {ResourceBudget}=require('./lib/resources');
+const { negotiateEncoding, compressBuffer, packStaticAsset, selectStaticPayload, matchesEtag } = require('./lib/http-encoding');
+const { mapLimit, singleflight } = require('./lib/concurrency');
 const {createPercentageReader}=require('./lib/rarity-history');
 const {revisionFor,changesBetween}=require('./lib/achievement-sync');
 const { remote, achievements, parseCards, parseCraftableBadges, craftSteamBadge, estimateCardBatchNet, DEMO_CATALOG, fetchPublicDemoAchievements, exploreDiscoveryQueue, fetchSellableCards, quickSellCards, fetchHowLongToBeat } = require('./lib/steam-data');
@@ -117,7 +118,13 @@ function createApp(options = {}) {
   if(options.restoredTokens){vault.records={};for(const [id,token]of Object.entries(options.restoredTokens))vault.set(id,token);atomicWrite(vault.file,vault.records);}
   const persistence=options.persistence;
   if(persistence)cfg.persistenceCheckpoint ||= crypto.randomUUID();
-  const save = () => {persistence?.assert();atomicWrite(configFile, cfg);persistence?.save(cfg,vault);};
+  let lastConfigJson = '';
+  const save = () => {
+    persistence?.assert();
+    const serialized = JSON.stringify(cfg);
+    if (serialized !== lastConfigJson) { atomicWrite(configFile, cfg); lastConfigJson = serialized; }
+    persistence?.save(cfg, vault);
+  };
   // Migrate runtime credentials away from config; never persist passwords or local achievement overlays.
   if (!cfg.accounts.length && cfg.user) cfg.accounts.push({ id: crypto.randomUUID(), name: cfg.user, user: cfg.user, games: cfg.games || [], gameNames: cfg.gameNames || {}, refreshToken: cfg.refreshToken });
   for (const acc of cfg.accounts) {
@@ -128,6 +135,11 @@ function createApp(options = {}) {
     delete acc.refreshToken; delete acc.pass; delete acc.unlockedAchievements; delete acc.achievementQueue;
   }
   for (const field of ['user', 'pass', 'refreshToken', 'webPin', 'activeAccountId', 'games', 'gameNames', 'unlockedAchievements', 'achievementQueue']) delete cfg[field];
+  if (cfg.accounts.length > 1) {
+    const preferred = cfg.accounts.find(acc => isEnvironmentAccount(acc)) || cfg.accounts[0];
+    for (const acc of cfg.accounts) if (acc.id !== preferred.id) { try { vault.remove(acc.id); } catch {} }
+    cfg.accounts = [preferred];
+  }
   delete cfg.panelAuth;
   cfg.panelSecurity ||= { enrolled: false, recovery: [], passkeys: [], sessionEpoch: 1, userHandle: panelAuth.b64url(crypto.randomBytes(16)) };
   cfg.panelSecurity.recovery = Array.isArray(cfg.panelSecurity.recovery) ? cfg.panelSecurity.recovery : [];
@@ -483,9 +495,11 @@ function createApp(options = {}) {
   const startupDiagnostics=options.startupDiagnostics??(process.env.STEAM_STARTUP_DIAGNOSTICS==='1');
   const namePending=new Map();
   const percentageCache=new ResultCache({maxBytes:256*1024,maxEntries:16,ttl:3600000}),percentagePending=new Map();
+  const livePlayersCache=new ResultCache({maxBytes:32*1024,maxEntries:64,ttl:20000}),livePlayersPending=new Map();
+  const searchCache=new ResultCache({maxBytes:64*1024,maxEntries:32,ttl:30000}),searchPending=new Map();
 const staticFiles = new Map(Object.entries({ '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/achievement-live.js': ['achievement-live.js','text/javascript'], '/draft-settings.js': ['draft-settings.js','text/javascript'], '/achievement-availability.js': ['achievement-availability.js', 'text/javascript'], '/achievement-rarity.js': ['achievement-rarity.js', 'text/javascript'], '/manifest.json': ['manifest.json', 'application/json'], '/sw.js': ['sw.js', 'text/javascript'], '/i18n-phrases.js': ['i18n-phrases.js', 'text/javascript'], '/i18n-dom.js': ['i18n-dom.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'], '/design.css': ['design.css', 'text/css'], '/logo.svg': ['logo.svg', 'image/svg+xml'], '/favicon.ico': ['logo.svg', 'image/svg+xml'] }).map(([route, [file, type]]) => {
     const body = fs.readFileSync(path.join(__dirname, 'public', file));
-    return [route, { body, type, etag: '"' + crypto.createHash('sha256').update(body).digest('hex') + '"' }];
+    return [route, packStaticAsset(body, type)];
   }));
   let closing = false;
   const sseListeners = new Set();
@@ -564,13 +578,33 @@ const staticFiles = new Map(Object.entries({ '/': ['index.html', 'text/html'], '
       capabilities: { achievementRead: true, achievementWrite: true, achievementWriteMode: 'individual_and_reviewed', achievementBatchWrite: true, achievementRemove: true, achievementSelectionLimit: 8192, achievementBulkUnlockAll: true, achievementBulkLockAll: true, achievementBulkLimit: 8192, sharedCounterPreview: true, sharedCounterWrite: true, statisticsRead: true, statisticsWrite: true, timedModifications: true, copyUserTimings: true, jsonImportExport: true, analyticsAndUndo: true, multiGameBulk: true }
     };
   }
-  function emitStatusChange() {
+  let sseBroadcastTimer = null, ssePayloadCache = null;
+  function statusVisibilityKey(sess) {
+    if (!sess) return 'none';
+    if (sess.isAdmin) return 'admin';
+    return `owned:${[...(sess.ownedAccounts || [])].map(String).sort().join(',')}`;
+  }
+  function serializedStatusFor(sess) {
+    const key = statusVisibilityKey(sess);
+    if (ssePayloadCache?.has(key)) return ssePayloadCache.get(key);
+    const payload = JSON.stringify(buildStatusPayload(sess));
+    ssePayloadCache?.set(key, payload);
+    return payload;
+  }
+  function flushStatusBroadcast() {
+    sseBroadcastTimer = null;
     if (!sseListeners.size) return;
+    ssePayloadCache = new Map();
     try {
       for (const listener of sseListeners) {
         try { listener(); } catch {}
       }
-    } catch {}
+    } finally { ssePayloadCache = null; }
+  }
+  function emitStatusChange() {
+    if (!sseListeners.size || sseBroadcastTimer) return;
+    sseBroadcastTimer = setTimeout(flushStatusBroadcast, 15);
+    sseBroadcastTimer.unref?.();
   }
   function stateFor(id) {
     if (!states.has(id)) states.set(id, { connected: false, isPaused: false, isFarming: false, isCollisionPaused: false, isSleepPaused: false, sessionStartTime: null, playedGames: [], inspectPreviousGames: null, inspectingAppId: null, cardDropGames: [], cardsReady: false, scanning: false, webCookies: '', webSessionVersion: 0, linkCheckStarted: false, lastWebRefresh: 0, profileName: '', tokenAccountMatches: false, steamId64: '', error: '', reconnectTimer: null, retryCount: 0 });
@@ -690,19 +724,35 @@ const staticFiles = new Map(Object.entries({ '/': ['index.html', 'text/html'], '
       const previousDrops = new Map((st.cardDropGames || []).map(g => [g.appid, g]));
       const found = new Map(), craftableFound = new Map();
       let pagesScanned = 0;
-      for (let page = 1; page <= 50; page++) {
-        if(!current())return;
+      const cleanCookie = st.webCookies.replace(/(?:^|;\s*)Steam_Language=[^;]*/gi, '').replace(/^;\s*/, '');
+      const badgeCookie = cleanCookie ? `${cleanCookie}; Steam_Language=english` : 'Steam_Language=english';
+      const fetchBadgePage = async page => {
         const badgeUrl = st.steamId64 ? `https://steamcommunity.com/profiles/${st.steamId64}/badges/?l=english&p=${page}` : `https://steamcommunity.com/my/badges/?l=english&p=${page}`;
-        const cleanCookie = st.webCookies.replace(/(?:^|;\s*)Steam_Language=[^;]*/gi, '').replace(/^;\s*/, '');
-        const badgeCookie = cleanCookie ? `${cleanCookie}; Steam_Language=english` : 'Steam_Language=english';
-        const result = await remote(badgeUrl, { cookie: badgeCookie });
-        if(!current())return;
+        return remote(badgeUrl, { cookie: badgeCookie });
+      };
+      const ingestBadgePage = (page, result) => {
         if (/\/login/.test(result.finalUrl) || !/badge_row|badges_empty|badge_empty/i.test(result.body)) throw new Error('Web session expired or unrecognized badge response.');
         pagesScanned++;
         for (const item of parseCards(result.body)) { found.set(item.appid, item); if (item.name) { acc.gameNames ||= {}; acc.gameNames[item.appid] = item.name; } }
         for (const cb of parseCraftableBadges(result.body)) craftableFound.set(cb.appid, cb);
-        if (!new RegExp('[?&](?:amp;)?p=' + (page + 1) + '(?:["&])').test(result.body)) break;
-        if (page === 50) throw new Error('Too many badge pages; scan incomplete.');
+        return new RegExp('[?&](?:amp;)?p=' + (page + 1) + '(?:["&])').test(result.body);
+      };
+      if(!current())return;
+      let page = 1, hasNext = ingestBadgePage(1, await fetchBadgePage(1));
+      while (hasNext) {
+        if(!current())return;
+        if (page >= 50) throw new Error('Too many badge pages; scan incomplete.');
+        const batch = [page + 1];
+        if (page + 2 <= 50) batch.push(page + 2);
+        const results = await mapLimit(batch, 2, fetchBadgePage);
+        if(!current())return;
+        hasNext = false;
+        for (let i = 0; i < batch.length; i++) {
+          page = batch[i];
+          hasNext = ingestBadgePage(page, results[i]);
+          if (!hasNext) break;
+          if (page === 50) throw new Error('Too many badge pages; scan incomplete.');
+        }
       }
       st.badgePagesScanned = pagesScanned;
       if (!current()) return;
@@ -972,11 +1022,14 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
   async function resolveNames(acc) {
     if(namePending.has(acc.id))return namePending.get(acc.id);
     const task=(async()=>{
-    for (const id of acc.games) { if (!acc.gameNames[id] && RELIC_OFFICIAL_NAMES[id]) { acc.gameNames[id] = RELIC_OFFICIAL_NAMES[id]; save(); } }
-    for (const id of acc.games.filter(id => !acc.gameNames[id])) {
-      if(closing||!cfg.accounts.includes(acc))break;
-      try { const data = JSON.parse((await budget.run(()=>remote(`https://store.steampowered.com/api/appdetails?appids=${id}&filters=basic&l=english`,{maxBytes:128*1024}),'small')).body); if (data[id]?.success && cfg.accounts.includes(acc)&&acc.games.includes(id)&&typeof data[id].data.name==='string') { acc.gameNames[id] = data[id].data.name.slice(0,256); save(); } } catch {}
-    }
+    let dirty = false;
+    for (const id of acc.games) { if (!acc.gameNames[id] && RELIC_OFFICIAL_NAMES[id]) { acc.gameNames[id] = RELIC_OFFICIAL_NAMES[id]; dirty = true; } }
+    const missing = acc.games.filter(id => !acc.gameNames[id]);
+    await mapLimit(missing, 3, async id => {
+      if(closing||!cfg.accounts.includes(acc))return;
+      try { const data = JSON.parse((await budget.run(()=>remote(`https://store.steampowered.com/api/appdetails?appids=${id}&filters=basic&l=english`,{maxBytes:128*1024}),'small')).body); if (data[id]?.success && cfg.accounts.includes(acc)&&acc.games.includes(id)&&typeof data[id].data.name==='string') { acc.gameNames[id] = data[id].data.name.slice(0,256); dirty = true; } } catch {}
+    });
+    if (dirty) save();
     })().finally(()=>namePending.delete(acc.id));namePending.set(acc.id,task);return task;
   }
   function getAccount(req, url, data = {}) {
@@ -1071,13 +1124,14 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
       try{await persistence.flush();}catch{status=503;body={error:'Persistent storage failed. The change was not confirmed as saved. Restart after checking Neon.'};}
     }
     if (!res.writableEnded && !res.destroyed) {
-      const rawJson = JSON.stringify(body);
-      if (res._canGzip && rawJson.length >= 256) {
-        const compressed = zlib.gzipSync(Buffer.from(rawJson, "utf8"));
-        res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Content-Encoding": "gzip", "Vary": "Accept-Encoding" });
+      const rawJson = Buffer.from(JSON.stringify(body), 'utf8');
+      const encoding = rawJson.length >= 256 ? negotiateEncoding(res._acceptEncoding, { forceGzip: res._forceGzip }) : null;
+      if (encoding) {
+        const compressed = await compressBuffer(rawJson, encoding);
+        res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Content-Encoding": encoding, "Vary": "Accept-Encoding" });
         res.end(compressed);
       } else {
-        res.writeHead(status, { "Content-Type": "application/json; charset=utf-8" });
+        res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Vary": "Accept-Encoding" });
         res.end(rawJson);
       }
     }
@@ -1136,7 +1190,8 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
     }
     let existing;
     if (data.accountId) existing = getAccount(req, new URL('http://localhost'), data);
-    if(!existing&&cfg.accounts.length>=8)throw fail('Maximum 8 saved profiles on the free-plan memory budget.',409);
+    else if (cfg.accounts.length === 1) existing = cfg.accounts[0];
+    if (!existing && cfg.accounts.length >= 1) throw fail('This dashboard keeps a single personal Steam account. Reconnect or sign out of the current account first.', 409);
     if (existing && isEnvironmentAccount(existing)) throw fail('This account uses STEAM_REFRESH_TOKEN in Render. Update that variable to replace its session.', 409);
     const login = new Session(EAuthTokenPlatformType.SteamClient, { machineFriendlyName: 'SteamFarmer personal', machineId: true });
     login.loginTimeout = 300000;
@@ -1183,7 +1238,7 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
         if (a.targetId && acc && isEnvironmentAccount(acc)) throw Error('Account managed through an environment variable');
         const fresh = !acc;
         acc ||= { id: crypto.randomUUID(), name: resolvedDisplayName, user: resolvedAccountName, games: [], gameNames: {}, personaState: SteamUser.EPersonaState.Online, cardFarming: false, sleepMode: { enabled: false, start: 3, end: 8 }, customStatus: '', chatAdmins: [] };
-        if(fresh&&cfg.accounts.length>=8)throw Error('Profile limit reached while authenticating');
+        if (fresh && cfg.accounts.length >= 1) throw Error('This dashboard keeps a single personal Steam account.');
         const oldAccount=fresh?null:structuredClone(acc),oldTokenRecord=vault.records[acc.id];
         a.phase='saving';
         vault.set(acc.id, login.refreshToken);
@@ -1236,7 +1291,8 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
     return attemptView(a);
   }
   const server = http.createServer(async (req, res) => {
-    res._canGzip = Boolean(req.headers["x-accept-gzip"] === "1" || (process.env.RENDER && /\bgzip\b/i.test(req.headers["accept-encoding"] || "")));
+    res._acceptEncoding = req.headers['accept-encoding'] || '';
+    res._forceGzip = req.headers['x-accept-gzip'] === '1';
     let releaseResource;
     res.setHeader('Cache-Control', 'no-store'); res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('X-Frame-Options', 'DENY'); res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https: data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
@@ -1254,9 +1310,12 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
       if (!url.pathname.startsWith('/api/')) {
         if (req.method !== 'GET') throw fail('Route not found.', 404);
         const item = staticFiles.get(url.pathname); if (!item) throw fail('Route not found.', 404);
-        res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate'); res.setHeader('ETag', item.etag);
-        if ((req.headers['if-none-match'] || '').split(',').map(value => value.trim().replace(/^W\//, '')).some(value => value === item.etag || value === '*')) { res.writeHead(304); return res.end(); }
-        res.writeHead(200, { 'Content-Type': item.type + '; charset=utf-8' }); return res.end(item.body);
+        const selected = selectStaticPayload(item, req);
+        res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate'); res.setHeader('ETag', selected.etag); res.setHeader('Vary', 'Accept-Encoding');
+        if (matchesEtag(req.headers['if-none-match'], [selected.etag, item.etag, item.etagGzip, item.etagBr])) { res.writeHead(304); return res.end(); }
+        const headers = { 'Content-Type': item.type + '; charset=utf-8' };
+        if (selected.encoding) headers['Content-Encoding'] = selected.encoding;
+        res.writeHead(200, headers); return res.end(selected.body);
       }
       const ip = req.socket.remoteAddress; rate(`api:${ip}`, 180);
       if(req.method==='POST')await persistence?.flush();
@@ -1492,7 +1551,7 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
               if (!session.isAdmin && !(session.ownedAccounts instanceof Set && session.ownedAccounts.has(customEvent.accountId))) return;
               res.write(`data: ${JSON.stringify(customEvent)}\n\n`);
             } else {
-              res.write(`data: ${JSON.stringify(buildStatusPayload(session))}\n\n`);
+              res.write(`data: ${serializedStatusFor(session)}\n\n`);
             }
           } catch {}
         };
@@ -1562,6 +1621,7 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
         }
       }
       if ((url.pathname === '/api/steam/login' || url.pathname === '/api/steam/qr' || url.pathname === '/api/steam/qr-start') && req.method === 'POST') {
+        if (!session.isAdmin) throw fail('Sign in to the dashboard to connect your Steam account.', 403);
         const loginData = (url.pathname === '/api/steam/qr' || url.pathname === '/api/steam/qr-start')
           ? { ...data, qr: true, mode: 'qr' }
           : data;
@@ -1574,6 +1634,7 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
         return json(res, 200, view);
       }
       if (url.pathname === '/api/steam/login-status' && req.method === 'GET') {
+        if (!session.isAdmin) throw fail('Sign in to the dashboard to connect your Steam account.', 403);
         const view = attemptView(findAttempt(url.searchParams.get('attemptId'), token));
         if (view.phase === 'authenticated' && view.accountId) {
           session.ownedAccounts ||= new Set();
@@ -1582,8 +1643,9 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
         }
         return json(res, 200, view);
       }
-      if (url.pathname === '/api/steam/cancel' && req.method === 'POST') { findAttempt(data.attemptId, token); cancelAttempt(data.attemptId); return json(res, 200, { success: true }); }
+      if (url.pathname === '/api/steam/cancel' && req.method === 'POST') { if (!session.isAdmin) throw fail('Sign in to the dashboard to connect your Steam account.', 403); findAttempt(data.attemptId, token); cancelAttempt(data.attemptId); return json(res, 200, { success: true }); }
       if (url.pathname === '/api/steam/guard' && req.method === 'POST') {
+        if (!session.isAdmin) throw fail('Sign in to the dashboard to connect your Steam account.', 403);
         rate(`guard:${token}`, 8, 5 * 60000); const a = findAttempt(data.attemptId, token);
         if (a.phase !== 'guard') throw fail('This login attempt no longer accepts codes.');
         const code = text(data.code, 10); if (!/^[a-zA-Z0-9]{5}$/.test(code)) throw fail('Steam Guard codes must contain 5 characters.');
@@ -1599,6 +1661,8 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
       if (url.pathname === '/api/search' && req.method === 'GET') {
         rate(`search:${token}`, 30); const term = text(url.searchParams.get('term') || '', 100);
         if (!term) return json(res, 200, []);
+        const cachedSearch = searchCache.get(term.toLowerCase()); if (cachedSearch) return json(res, 200, cachedSearch);
+        const searchResult = await singleflight(searchPending, term.toLowerCase(), async () => {
         const cleanTerm = term.toLowerCase().trim();
         const idMatch = cleanTerm.match(/^(?:appid|id|#)?\s*(\d+)$/i);
         const searchedId = idMatch ? Number(idMatch[1]) : null;
@@ -1635,7 +1699,11 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
             img: `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${searchedId}/header.jpg`
           });
         }
-        return json(res, 200, merged.slice(0, 8));
+        const payload = merged.slice(0, 8);
+        searchCache.set(term.toLowerCase(), payload);
+        return payload;
+        });
+        return json(res, 200, searchResult);
       }
       if (url.pathname === '/api/account/autopilot-rules' && req.method === 'POST') {
         const acc = getAccount(req, url, data);
@@ -2310,24 +2378,32 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
       if ((livePlayersMatch || url.pathname === '/api/live-players') && req.method === 'GET') {
         const id = appId(livePlayersMatch ? livePlayersMatch[1] : url.searchParams.get('appid'));
         // Solo la cuenta de esta sesión: nunca usar la conexión de otro usuario como respaldo.
-        let client = null;
+        let client = null, accountKey = '';
         if (url.searchParams.get('accountId') && url.searchParams.get('accountId') !== 'demo') {
-          try { client = clients.get(getAccount(req, url).id) || null; } catch {}
+          try { const acc = getAccount(req, url); accountKey = acc.id; client = clients.get(acc.id) || null; } catch {}
         }
-        let webCount = null;
-        try {
-          const webRes = await safeSteamFetch(`https://api.steampowered.com/ISteamUserStats/GetNumberOfCurrentPlayers/v1/?appid=${id}`, { timeoutMs: 3500 });
-          if (webRes && webRes.ok) {
-            const parsed = await webRes.json();
-            if (typeof parsed?.response?.player_count === 'number' && parsed.response.player_count >= 0) {
-              webCount = parsed.response.player_count;
+        const cacheKey = `${id}:${accountKey}:${client ? 'cm' : 'web'}`;
+        const cachedLive = livePlayersCache.get(cacheKey);
+        if (cachedLive) return json(res, 200, cachedLive);
+        const livePayload = await singleflight(livePlayersPending, cacheKey, async () => {
+          let webCount = null;
+          try {
+            const webRes = await safeSteamFetch(`https://api.steampowered.com/ISteamUserStats/GetNumberOfCurrentPlayers/v1/?appid=${id}`, { timeoutMs: 3500 });
+            if (webRes && webRes.ok) {
+              const parsed = await webRes.json();
+              if (typeof parsed?.response?.player_count === 'number' && parsed.response.player_count >= 0) {
+                webCount = parsed.response.player_count;
+              }
             }
-          }
-        } catch {}
-        const cmCount = webCount === null && client ? await getLivePlayerCount(client, id, { timeoutMs: 1200 }) : null;
-        const liveCount = typeof webCount === 'number' ? webCount : (typeof cmCount === 'number' ? cmCount : null);
-        // Sin dato real devolvemos null: antes se inventaban cifras fijas que la UI mostraba como reales.
-        return json(res, 200, { appid: id, playerCount: typeof liveCount === 'number' ? liveCount : null, live: typeof liveCount === 'number' });
+          } catch {}
+          const cmCount = webCount === null && client ? await getLivePlayerCount(client, id, { timeoutMs: 1200 }) : null;
+          const liveCount = typeof webCount === 'number' ? webCount : (typeof cmCount === 'number' ? cmCount : null);
+          // Sin dato real devolvemos null: antes se inventaban cifras fijas que la UI mostraba como reales.
+          const payload = { appid: id, playerCount: typeof liveCount === 'number' ? liveCount : null, live: typeof liveCount === 'number' };
+          if (payload.live) livePlayersCache.set(cacheKey, payload);
+          return payload;
+        });
+        return json(res, 200, livePayload);
       }
       const donorSchemaMatch = url.pathname.match(/^\/api\/games\/(\d+)\/donor-schema$/);
       if (donorSchemaMatch && req.method === 'GET') {
@@ -3684,7 +3760,7 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
   }, 10 * 60000), setInterval(() => {
     for (const [token, s] of sessions) if (s.expires <= Date.now()) sessions.delete(token);
     for (const [id, a] of attempts) if (Date.now() - a.created > 5 * 60000 || !sessions.has(a.owner)) cancelAttempt(id);
-    achievementCache.prune();requirementsCache.prune();percentageCache.prune();percentagesRead.prune?.();
+    achievementCache.prune();requirementsCache.prune();percentageCache.prune();livePlayersCache.prune();searchCache.prune();percentagesRead.prune?.();
     for (const [key, r] of rates) if (r.until <= Date.now()) rates.delete(key);
   }, 30000)];
   if(!options.silent)timers.push(setInterval(()=>{const m=process.memoryUsage();console.log('[Resources] '+JSON.stringify({rssMiB:Number((m.rss/1048576).toFixed(1)),heapMiB:Number((m.heapUsed/1048576).toFixed(1)),externalMiB:Number((m.external/1048576).toFixed(1)),...budget.status(),steamConnections:clients.size,cacheBytes:achievementCache.bytes+requirementsCache.bytes+percentageCache.bytes+(percentagesRead.bytes?.()||0)}));},60000));
@@ -3693,7 +3769,7 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
   for(const acc of cfg.accounts)stateFor(acc.id).isPaused=Boolean(acc.paused);
   if(persistence)persistence.onFailure=()=>{for(const id of clients.keys())disconnect(id);};
   if (options.connect !== false) cfg.accounts.forEach(connect);
-  return { server, cfg, vault, clients, states, attempts, sessions, journal, persistence, timedManager, startConnections:()=>{persistence?.assert();cfg.accounts.forEach(connect);}, close: async () => { closing = true; timedManager.cancelAll(); timers.forEach(clearInterval); for (const id of attempts.keys()) cancelAttempt(id); for (const id of clients.keys()) disconnect(id); sessions.clear(); achievementCache.clear();requirementsCache.clear();percentageCache.clear(); percentagesRead.clear?.(); if (server.listening) await new Promise(resolve => { server.close(resolve); server.closeAllConnections(); }); await journal.close(); } };
+  return { server, cfg, vault, clients, states, attempts, sessions, journal, persistence, timedManager, startConnections:()=>{persistence?.assert();cfg.accounts.forEach(connect);}, close: async () => { closing = true; timedManager.cancelAll(); timers.forEach(clearInterval); if (sseBroadcastTimer) clearTimeout(sseBroadcastTimer); for (const id of attempts.keys()) cancelAttempt(id); for (const id of clients.keys()) disconnect(id); sessions.clear(); achievementCache.clear();requirementsCache.clear();percentageCache.clear();livePlayersCache.clear();searchCache.clear(); percentagesRead.clear?.(); if (server.listening) await new Promise(resolve => { server.close(resolve); server.closeAllConnections(); }); await journal.close(); } };
 }
 if (require.main === module) {
   if (process.env.ENABLE_ENV_AUTOLOGIN !== '1') {
