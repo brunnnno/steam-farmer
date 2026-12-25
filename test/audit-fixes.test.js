@@ -49,6 +49,10 @@ async function session(base) {
   const res = await fetch(base + '/api/panel/session');
   return { cookie: cookies(res), csrf: (await res.json()).csrf, res };
 }
+async function ownerSession(base) {
+  const res = await fetch(base + '/api/panel/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: PASSWORD }) });
+  return { cookie: cookies(res), csrf: (await res.json()).csrf, res };
+}
 function kv(obj) {
   const parts = [];
   for (const [k, v] of Object.entries(obj)) parts.push(Buffer.from([typeof v === 'object' ? 0 : 1]), Buffer.from(k + '\0'), typeof v === 'object' ? kv(v) : Buffer.from(String(v) + '\0'));
@@ -78,6 +82,8 @@ test('guest sessions cannot read or control another tenant through cluster route
     { id: 'a1', name: 'One', games: [220], gameNames: {}, paused: false },
     { id: 'a2', name: 'Two', games: [440], gameNames: {}, paused: false }
   ] });
+  assert.equal(f.app.cfg.accounts.length, 1);
+  assert.equal(f.app.cfg.accounts[0].id, 'a1');
   const guest = await session(f.base);
   const status = await fetch(f.base + '/api/cluster/status', { headers: { Cookie: guest.cookie } });
   const body = await status.json();
@@ -89,8 +95,8 @@ test('guest sessions cannot read or control another tenant through cluster route
 
 test('login attempts stay bound to the creating session', async t => {
   const f = await fixture(t);
-  const victim = await session(f.base);
-  const attacker = await session(f.base);
+  const victim = await ownerSession(f.base);
+  const attacker = await ownerSession(f.base);
   const start = await fetch(f.base + '/api/steam/login', { method: 'POST', headers: { Cookie: victim.cookie, 'Content-Type': 'application/json', 'X-CSRF-Token': victim.csrf }, body: JSON.stringify({ user: 'victim', password: 'x' }) });
   const started = await start.json();
   const stolen = await fetch(f.base + `/api/steam/login-status?attemptId=${started.attemptId}`, { headers: { Cookie: attacker.cookie } });
@@ -101,7 +107,7 @@ test('re-login with a foreign accountId is rejected', async t => {
   const f = await fixture(t, { accounts: [{ id: 'victim-acc', name: 'Victim', games: [], gameNames: {} }] });
   const guest = await session(f.base);
   const start = await fetch(f.base + '/api/steam/login', { method: 'POST', headers: { Cookie: guest.cookie, 'Content-Type': 'application/json', 'X-CSRF-Token': guest.csrf }, body: JSON.stringify({ user: 'attacker', password: 'x', accountId: 'victim-acc' }) });
-  assert.equal(start.status, 404);
+  assert.equal(start.status, 403);
 });
 
 test('unowned account probes return 404 instead of 403', async t => {
@@ -214,4 +220,14 @@ test('startup keeps APP_DATABASE_URL when autologin is disabled', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'bot.js'), 'utf8');
   assert.match(src, /if \(process\.env\.ENABLE_ENV_AUTOLOGIN !== '1'\) \{\s*delete process\.env\.STEAM_REFRESH_TOKEN;\s*delete process\.env\.STEAM_ACCOUNT_ID;\s*\}/);
   assert.doesNotMatch(src, /delete process\.env\.APP_DATABASE_URL/);
+});
+
+test('guest sessions cannot connect a Steam account on the personal dashboard', async t => {
+  const f = await fixture(t);
+  const guest = await session(f.base);
+  const start = await fetch(f.base + '/api/steam/login', { method: 'POST', headers: { Cookie: guest.cookie, 'Content-Type': 'application/json', 'X-CSRF-Token': guest.csrf }, body: JSON.stringify({ user: 'guest', password: 'x' }) });
+  assert.equal(start.status, 403);
+  const qr = await fetch(f.base + '/api/steam/qr', { method: 'POST', headers: { Cookie: guest.cookie, 'Content-Type': 'application/json', 'X-CSRF-Token': guest.csrf }, body: JSON.stringify({ qr: true }) });
+  assert.equal(qr.status, 403);
+  assert.equal(f.app.cfg.accounts.length, 0);
 });

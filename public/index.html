@@ -17,10 +17,10 @@
   <link rel="stylesheet" href="/design.css?v=70">
   <meta name="theme-color" content="#000000">
   <link rel="dns-prefetch" href="https://community.cloudflare.steamstatic.com">
-  <link rel="stylesheet" href="/style.css?v=68">
+  <link rel="stylesheet" href="/style.css?v=71">
 </head>
 <body><div id="networkStatusBanner" class="network-status-banner" role="status" aria-live="polite" hidden></div><div id="achToastContainer" class="ach-toast-container" aria-live="polite"></div><div id="notice" role="status" hidden style="position:fixed;bottom:20px;left:20px;right:20px;padding:16px;background:#182237;border:1px solid #38bdf8;border-radius:12px;z-index:2000;overflow-wrap:anywhere"></div>
-  <div id="lockModal" role="dialog" aria-modal="true" aria-label="Dashboard sign in" class="modal-overlay" style="display:none;">
+  <div id="lockModal" role="dialog" aria-modal="true" aria-label="Dashboard sign in" class="modal-overlay" style="display:flex;">
     <div class="modal-box" style="text-align:center;">
       <span class="eyebrow">PRIVATE ACCESS</span><h2>Welcome back.</h2>
       <p>Use your dashboard password to continue.</p>
@@ -31,9 +31,9 @@
 
   <div id="addAccModal" class="modal-overlay">
     <div class="modal-box">
-      <h2>+ Add Steam Account</h2>
+      <h2>Connect your Steam account</h2>
       <p>Sign in with a QR code or your Steam login. Your password is not saved.</p>
-      <input type="text" id="newAccName" placeholder="Account Label (optional, e.g. Bruno, Smurf 1)">
+      <input type="text" id="newAccName" placeholder="Account label (optional)" hidden>
       <div class="login-mode-tabs" role="tablist" aria-label="Método de inicio de sesión">
         <button type="button" id="loginTabQrBtn" class="login-mode-tab active" role="tab" aria-selected="true">📱 Escanear QR (Steam App)</button>
         <button type="button" id="loginTabCredentialsBtn" class="login-mode-tab" role="tab" aria-selected="false">🔑 Usuario y Contraseña</button>
@@ -305,7 +305,7 @@
         <option value="en">EN · English</option>
       </select>
       <button id="btnOledTheme" type="button" class="acc-pill" title="Toggle Midnight / OLED Pure Black theme" hidden>OLED: OFF</button>
-      <button id="ownerUnlockNavBtn" type="button" class="acc-pill" title="Desbloquear cuenta principal del propietario con contraseña del panel">🔑 Propietario</button>
+      <button id="ownerUnlockNavBtn" type="button" class="acc-pill" title="Desbloquear cuenta principal del propietario con contraseña del panel" hidden>🔑 Propietario</button>
       <button id="browserLogoutNavBtn" type="button" class="acc-pill" title="Cerrar sesión en este navegador (el bot sigue activo en la nube)" hidden>🔒 Salir</button>
       <button id="btnStreamerMode" type="button" class="acc-pill" title="Hide SteamID and account names on screen" hidden>Streamer Mode: OFF</button>
       <span id="localBridgeBadge" class="acc-pill local-bridge-badge offline" hidden>⚪ Local Bridge: Offline</span>
@@ -315,8 +315,8 @@
   <div class="container">
     <div id="accountsBarSection" class="accounts-bar">
       <div class="accounts-bar-left">
-        <span class="accounts-bar-label" data-i18n="activeProfileLabel">Active Profile:</span>
-        <div class="accounts-list" id="accountsTabsContainer"></div>
+        <span class="accounts-bar-label" data-i18n="activeProfileLabel">Your account:</span>
+        <div class="accounts-list" id="accountsTabsContainer" hidden></div>
         <span id="accountLiveBadge" class="acc-live-badge standby">⚪ Standby</span>
         <button id="copySteamIdBtn" type="button" class="acc-pill steamid-copy-pill" title="Click to copy SteamID64" hidden>
           <span id="activeSteamIdText">SteamID64</span>
@@ -330,7 +330,6 @@
         </button>
       </div>
       <div class="accounts-bar-right">
-        <button class="acc-pill btn-add-acc-highlight" data-event-15="" data-i18n="addAccountBtn">+ Add Account</button>
         <details class="control-menu" id="accountMenu">
           <summary data-i18n="accountOptionsLabel">Account options</summary>
           <div class="control-menu-content">
@@ -369,7 +368,7 @@
         </div>
       </div>
       <div class="header-actions">
-        <button class="btn-main" id="headerGuestConnectBtn" type="button" data-i18n="landingConnectBtn" hidden>+ Connect Steam Account</button>
+        <button class="btn-main" id="headerGuestConnectBtn" type="button" data-i18n="landingConnectBtn" hidden>Connect Steam</button>
         <button class="btn-main session-play" id="playBtn" data-event-24="">Resume / Play Now</button>
         <button class="btn-purple" id="cardsBtn" data-event-19="">Cards: OFF</button>
         <button class="btn-action-sm" id="personaBtn" data-event-21="">Mode: Online</button>
@@ -492,162 +491,12 @@
 
     </section>
 
-    <section id="saasLandingSection" class="saas-landing" aria-label="SteamFarmer Promotional Showcase">
-      <div class="landing-hero">
-        <div class="landing-hero-copy">
-          <span id="landingHeroEyebrow" class="landing-eyebrow" data-i18n="landingHeroEyebrow">AUTONOMOUS STEAM CLOUD CONTROL ROOM · v3.1.0</span>
-          <h2 id="landingHeroTitle" class="landing-hero-title" data-i18n="landingHeroTitle">Autonomous Steam Cloud Control Room</h2>
-          <div id="landingValueBanner" class="landing-value-banner" data-i18n="landingValueBanner">Boost up to 32 Steam Games Simultaneously · 100% Free · 24/7 Autonomous Cloud</div>
-          <p id="landingHeroLead" class="landing-hero-lead" data-i18n="landingHeroLead">Start Boosting Your Steam Hours, Cards &amp; Achievements in the Cloud</p>
-          <p id="landingHeroSubtitle" class="landing-hero-subtitle" data-i18n="landingHeroSubtitle">Farm trading cards 24/7 in the cloud without keeping your PC on using ASF's optimal 2-hour rule, manage achievements and INT/FLOAT stats via native Steam protocol, and schedule humanized Box-Muller unlocks with PostgreSQL persistence.</p>
-          <div class="landing-cta-row">
-            <button id="btnLandingConnect" type="button" class="btn-main btn-cta-glow" data-i18n="landingConnectBtn">+ Connect Steam Account</button>
-            <button id="btnLandingClaimFreePack" type="button" class="btn-purple btn-cta-secondary" data-i18n="claimFree32PackBtn">🎁 Claim 32 Free Games Pack</button>
-            <button id="btnLandingLiveDemo" type="button" class="btn-action-sm btn-cta-secondary" data-i18n="landingLiveDemoBtn">Explore Interactive Demo ↓</button>
-          </div>
-        </div>
-        <div class="hero-mockup floating-showcase-deck" aria-hidden="true">
-          <div class="floating-card float-ach">
-            <div class="float-card-icon">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>
-            </div>
-            <div class="float-card-body">
-              <div class="float-card-header-row">
-                <span class="eyebrow" data-i18n="floatCard1Eyebrow">COUNTER-STRIKE 2 · #730</span>
-                <span class="fhb-hours-pill">+2,840 Hours</span>
-              </div>
-              <strong data-i18n="floatCard1Title">+2,840 Farmed Hours · Mythic Achievement</strong>
-              <small data-i18n="floatCard1Sub">Gaussian Box-Muller · Verified via Protocol</small>
-            </div>
-          </div>
-          <div class="floating-card float-card-holo">
-            <div class="float-card-icon">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="16" height="20" x="4" y="2" rx="2"/><path d="M8 6h8"/><path d="M8 10h8"/><path d="M8 14h4"/></svg>
-            </div>
-            <div class="float-card-body">
-              <div class="float-card-header-row">
-                <span class="eyebrow" data-i18n="floatCard2Eyebrow">TEAM FORTRESS 2 · #440</span>
-                <span class="fhb-hours-pill cyan">3/5 Cards</span>
-              </div>
-              <strong data-i18n="floatCard2Title">ASF 2-Hour Optimal Rule · 3/5 Card Drops Remaining</strong>
-              <small data-i18n="floatCard2Sub">Est. Net /usr/bin/bash.42 USD · 2FA Market Auto-Confirm</small>
-            </div>
-          </div>
-          <div class="floating-card float-badge">
-            <div class="float-card-icon">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
-            </div>
-            <div class="float-card-body">
-              <div class="float-card-header-row">
-                <span class="eyebrow" data-i18n="floatCard3Eyebrow">PORTAL 2 · #620</span>
-                <span class="fhb-hours-pill purple">100% Base ★</span>
-              </div>
-              <strong data-i18n="floatCard3Title">100% Completed Game · Base Game Ribbon</strong>
-              <small data-i18n="floatCard3Sub">Verified via Protocol · HowLongToBeat Calibrated</small>
-            </div>
-          </div>
-          <div class="showcase-security-badge">
-            <span class="status-dot green"></span>
-            <span data-i18n="floatSecurityBadge">24/7 Cloud Session · PostgreSQL Persistence · Zero PC Load</span>
-          </div>
-        </div>
-      </div>
-
-      <div class="landing-trust-row">
-        <div class="trust-item">
-          <span class="trust-val">32</span>
-          <span class="trust-label" data-i18n="trustLabel1">Max Parallel Games</span>
-        </div>
-        <div class="trust-item">
-          <span class="trust-val">Gaussian</span>
-          <span class="trust-label" data-i18n="trustLabel2">Box-Muller Humanized Timing</span>
-        </div>
-        <div class="trust-item">
-          <span class="trust-val">24/7</span>
-          <span class="trust-label" data-i18n="trustLabel3">Autonomous Cloud Idle</span>
-        </div>
-        <div class="trust-item">
-          <span class="trust-val">PostgreSQL</span>
-          <span class="trust-label" data-i18n="trustLabel4">State &amp; Schedule Persistence</span>
-        </div>
-      </div>
-
-      <div class="landing-features-grid">
-        <article class="landing-feature-card">
-          <div class="feature-card-top">
-            <span class="feature-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></span>
-            <span class="feature-badge feat-tag feat-tag-asf"><span class="status-dot green"></span>ASF 2h Rule</span>
-          </div>
-          <h3 id="featTitle1" data-i18n="featTitle1">Smart Card Farming (ASF 2h Rule)</h3>
-          <p id="featDesc1" data-i18n="featDesc1">Accumulates 2 hours in parallel on new games, then farms 1 game at a time past 2 hours for maximum Valve drop frequency.</p>
-        </article>
-        <article class="landing-feature-card">
-          <div class="feature-card-top">
-            <span class="feature-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg></span>
-            <span class="feature-badge feat-tag feat-tag-sam"><span class="status-dot blue"></span>Native Protocol</span>
-          </div>
-          <h3 id="featTitle2" data-i18n="featTitle2">SamRewritten Web Edition</h3>
-          <p id="featDesc2" data-i18n="featDesc2">Direct achievement and INT/FLOAT statistics management via CMsgClientStoreUserStats2 with rarity filters, audit log, and 1-click Undo.</p>
-        </article>
-        <article class="landing-feature-card">
-          <div class="feature-card-top">
-            <span class="feature-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></span>
-            <span class="feature-badge feat-tag feat-tag-gauss"><span class="status-dot purple"></span>Box-Muller + DB</span>
-          </div>
-          <h3 id="featTitle3" data-i18n="featTitle3">Gaussian Automation &amp; DB Persistence</h3>
-          <p id="featDesc3" data-i18n="featDesc3">Scheduled unlocking with Box-Muller normal distribution, real gameplay breaks, and PostgreSQL persistence across Render container restarts.</p>
-        </article>
-        <article class="landing-feature-card">
-          <div class="feature-card-top">
-            <span class="feature-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></svg></span>
-            <span class="feature-badge feat-tag feat-tag-market"><span class="status-dot green"></span>2FA Quick-Sell</span>
-          </div>
-          <h3 id="featTitle4" data-i18n="featTitle4">Quick-Sell Market &amp; Net Estimator</h3>
-          <p id="featDesc4" data-i18n="featDesc4">Net wallet payout estimator deducting Valve (5%) and publisher (10%) fees, HTTP 429 backoff, and Steam Guard 2FA auto-confirmation.</p>
-        </article>
-        <article class="landing-feature-card">
-          <div class="feature-card-top">
-            <span class="feature-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg></span>
-            <span class="feature-badge feat-tag feat-tag-queue"><span class="status-dot blue"></span>SteamHunters Curve</span>
-          </div>
-          <h3 id="featTitle5" data-i18n="featTitle5">SteamHunters &amp; AStats Pacing Engine</h3>
-          <p id="featDesc5" data-i18n="featDesc5">Unlocks achievements automatically in real obtainment order with dynamic intervals scaled by global Steam rarity percentages.</p>
-        </article>
-        <article class="landing-feature-card">
-          <div class="feature-card-top">
-            <span class="feature-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg></span>
-            <span class="feature-badge feat-tag feat-tag-cloud"><span class="status-dot green"></span>Anti-Collision</span>
-          </div>
-          <h3 id="featTitle6" data-i18n="featTitle6">Anti-Collision &amp; Multi-Account Idle Cluster</h3>
-          <p id="featDesc6" data-i18n="featDesc6">Runs 24/7 in the cloud with zero PC load and instant desktop session collision detection when you launch a game on your computer.</p>
-        </article>
-      </div>
-
-      <div class="landing-faq-section">
-        <div class="section-heading">
-          <div>
-            <span class="eyebrow" data-i18n="faqEyebrow">FREQUENTLY ASKED QUESTIONS</span>
-            <h3 class="faq-heading-title" data-i18n="faqTitle">Everything you need to know about SteamFarmer</h3>
-          </div>
-        </div>
-        <div class="faq-accordion-list">
-          <details class="faq-item" open>
-            <summary><span data-i18n="faqQ1">Can I get banned for using SteamFarmer?</span><span class="faq-chevron" aria-hidden="true">▾</span></summary>
-            <p data-i18n="faqA1">Idling hours and collecting card drops is low risk: SteamFarmer uses the Steam network protocol without injecting DLLs or touching game memory, so it does not trigger VAC. Editing achievements or statistics goes against the Steam Subscriber Agreement and Valve can restrict or reset them; use those tools at your own risk.</p>
-          </details>
-          <details class="faq-item">
-            <summary><span data-i18n="faqQ2">Can I play on my PC while SteamFarmer is active?</span><span class="faq-chevron" aria-hidden="true">▾</span></summary>
-            <p data-i18n="faqA2">Yes! The built-in Anti-Collision guard detects your desktop session immediately, pauses cloud farming so you never get disconnected, and automatically resumes when you close the game.</p>
-          </details>
-          <details class="faq-item">
-            <summary><span data-i18n="faqQ3">How does ASF's 2-hour rule work for trading cards?</span><span class="faq-chevron" aria-hidden="true">▾</span></summary>
-            <p data-i18n="faqA3">Games under 2 hours are farmed in parallel (up to 32 at once) to reach Valve's drop threshold quickly, then farmed 1 game at a time past 2 hours for maximum card drop frequency.</p>
-          </details>
-          <details class="faq-item">
-            <summary><span data-i18n="faqQ4">Do I need to keep my computer turned on?</span><span class="faq-chevron" aria-hidden="true">▾</span></summary>
-            <p data-i18n="faqA4">No. SteamFarmer runs 24/7 in the cloud (Render or Docker) with PostgreSQL persistence, so your hours, card drops, and Gaussian schedules continue even with your PC off.</p>
-          </details>
-        </div>
+    <section id="personalConnectSection" class="personal-connect" aria-label="Connect your Steam account" hidden>
+      <div class="personal-connect-card">
+        <span class="eyebrow">YOUR STEAM ACCOUNT</span>
+        <h2>Connect your Steam account</h2>
+        <p>Use a QR code from the Steam app or your Steam login and Steam Guard. This panel keeps one personal account.</p>
+        <button id="btnPersonalConnect" type="button" class="btn-main" data-i18n="landingConnectBtn">Connect Steam</button>
       </div>
     </section>
 
@@ -880,17 +729,6 @@
             <div id="taskCenterTimedList" class="task-center-body">No active timed schedules.</div>
           </div>
         </div>
-        <div id="clusterPanelBox" class="cluster-panel-box" style="margin-top:14px;">
-          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-            <span class="eyebrow">MULTI-ACCOUNT IDLE CLUSTER · PARALLEL BOTS</span>
-            <div style="display:flex; gap:6px; flex-wrap:wrap;">
-              <button id="clusterStartAllBtn" type="button" class="btn-action-sm sam-quick-btn">Start All Bots</button>
-              <button id="clusterPauseAllBtn" type="button" class="btn-action-sm sam-quick-btn">Pause All</button>
-              <button id="clusterCardsAllBtn" type="button" class="btn-purple sam-quick-btn">Farm Cards on All</button>
-            </div>
-          </div>
-          <div id="clusterStatusContainer" class="cluster-tabs-row" style="display:flex; gap:8px; flex-wrap:wrap; margin-top:8px;"></div>
-        </div>
       </details>
 
       <details id="overwatch2003Panel" class="cards-panel pioneer-panel" aria-label="Subir Captura a Steam Cloud">
@@ -978,15 +816,13 @@
           <li><a href="#gamesGrid" id="footerLinkSam" data-i18n="footerToolSam">Achievement Manager (SAM)</a></li>
           <li><a href="#cardsPanel" id="footerLinkAsf" data-i18n="footerToolAsf">Card Farming (ASF)</a></li>
           <li><a href="#automationsPanel" id="footerLinkTasks" data-i18n="footerToolTasks">Task Center</a></li>
-          <li><a href="https://github.com/brunnnno/steam-farmer#readme" target="_blank" rel="noopener noreferrer" id="footerLinkDocs" data-i18n="footerToolDocs">Documentation</a></li>
+          <li><a href="#sessionOverviewPanel" id="footerLinkDocs" data-i18n="footerToolDocs">Session overview</a></li>
         </ul>
       </div>
       <div class="pro-footer-col">
-        <h4 id="footerCommunityTitle" data-i18n="footerCommunity">Community Links</h4>
+        <h4 id="footerCommunityTitle" data-i18n="footerCommunity">Steam</h4>
         <ul class="pro-footer-links">
-          <li><a href="https://github.com/brunnnno/steam-farmer" target="_blank" rel="noopener noreferrer">GitHub (github.com/brunnnno/steam-farmer) ↗</a></li>
           <li><a href="https://steamstat.us/" target="_blank" rel="noopener noreferrer" id="footerLinkSteamStatus" data-i18n="footerSteamStatus">Steam Network Status ↗</a></li>
-          <li><a href="https://github.com/brunnnno/steam-farmer/issues" target="_blank" rel="noopener noreferrer" id="footerLinkIssues" data-i18n="footerReportIssue">Report an Issue ↗</a></li>
         </ul>
       </div>
     </footer>
@@ -1005,6 +841,6 @@
   <script src="/achievement-availability.js?v=68" defer></script>
   <script src="/draft-settings.js?v=68" defer></script>
   <script src="/achievement-live.js?v=68" defer></script>
-  <script src="/app.js?v=68" defer></script>
+  <script src="/app.js?v=71" defer></script>
 </body>
 </html>

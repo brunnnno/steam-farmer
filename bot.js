@@ -134,6 +134,11 @@ function createApp(options = {}) {
     delete acc.refreshToken; delete acc.pass; delete acc.unlockedAchievements; delete acc.achievementQueue;
   }
   for (const field of ['user', 'pass', 'refreshToken', 'webPin', 'activeAccountId', 'games', 'gameNames', 'unlockedAchievements', 'achievementQueue']) delete cfg[field];
+  if (cfg.accounts.length > 1) {
+    const preferred = cfg.accounts.find(acc => isEnvironmentAccount(acc)) || cfg.accounts[0];
+    for (const acc of cfg.accounts) if (acc.id !== preferred.id) { try { vault.remove(acc.id); } catch {} }
+    cfg.accounts = [preferred];
+  }
   if (!cfg.panelAuth) {
     const password = process.env.PANEL_PASSWORD || crypto.randomBytes(18).toString('base64url');
     if (password.length < 12 || password.length > 256) throw new Error('PANEL_PASSWORD must contain 12 to 256 characters.');
@@ -1119,7 +1124,8 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
     }
     let existing;
     if (data.accountId) existing = getAccount(req, new URL('http://localhost'), data);
-    if(!existing&&cfg.accounts.length>=8)throw fail('Maximum 8 saved profiles on the free-plan memory budget.',409);
+    else if (cfg.accounts.length === 1) existing = cfg.accounts[0];
+    if (!existing && cfg.accounts.length >= 1) throw fail('This dashboard keeps a single personal Steam account. Reconnect or sign out of the current account first.', 409);
     if (existing && isEnvironmentAccount(existing)) throw fail('This account uses STEAM_REFRESH_TOKEN in Render. Update that variable to replace its session.', 409);
     const login = new Session(EAuthTokenPlatformType.SteamClient, { machineFriendlyName: 'SteamFarmer personal', machineId: true });
     login.loginTimeout = 300000;
@@ -1166,7 +1172,7 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
         if (a.targetId && acc && isEnvironmentAccount(acc)) throw Error('Account managed through an environment variable');
         const fresh = !acc;
         acc ||= { id: crypto.randomUUID(), name: resolvedDisplayName, user: resolvedAccountName, games: [], gameNames: {}, personaState: SteamUser.EPersonaState.Online, cardFarming: false, sleepMode: { enabled: false, start: 3, end: 8 }, customStatus: '', chatAdmins: [] };
-        if(fresh&&cfg.accounts.length>=8)throw Error('Profile limit reached while authenticating');
+        if (fresh && cfg.accounts.length >= 1) throw Error('This dashboard keeps a single personal Steam account.');
         const oldAccount=fresh?null:structuredClone(acc),oldTokenRecord=vault.records[acc.id];
         a.phase='saving';
         vault.set(acc.id, login.refreshToken);
@@ -1403,6 +1409,7 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
         }
       }
       if ((url.pathname === '/api/steam/login' || url.pathname === '/api/steam/qr' || url.pathname === '/api/steam/qr-start') && req.method === 'POST') {
+        if (!session.isAdmin) throw fail('Sign in with the dashboard password to connect your Steam account.', 403);
         const loginData = (url.pathname === '/api/steam/qr' || url.pathname === '/api/steam/qr-start')
           ? { ...data, qr: true, mode: 'qr' }
           : data;
@@ -1415,6 +1422,7 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
         return json(res, 200, view);
       }
       if (url.pathname === '/api/steam/login-status' && req.method === 'GET') {
+        if (!session.isAdmin) throw fail('Sign in with the dashboard password to connect your Steam account.', 403);
         const view = attemptView(findAttempt(url.searchParams.get('attemptId'), token));
         if (view.phase === 'authenticated' && view.accountId) {
           session.ownedAccounts ||= new Set();
@@ -1423,8 +1431,9 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
         }
         return json(res, 200, view);
       }
-      if (url.pathname === '/api/steam/cancel' && req.method === 'POST') { findAttempt(data.attemptId, token); cancelAttempt(data.attemptId); return json(res, 200, { success: true }); }
+      if (url.pathname === '/api/steam/cancel' && req.method === 'POST') { if (!session.isAdmin) throw fail('Sign in with the dashboard password to connect your Steam account.', 403); findAttempt(data.attemptId, token); cancelAttempt(data.attemptId); return json(res, 200, { success: true }); }
       if (url.pathname === '/api/steam/guard' && req.method === 'POST') {
+        if (!session.isAdmin) throw fail('Sign in with the dashboard password to connect your Steam account.', 403);
         rate(`guard:${token}`, 8, 5 * 60000); const a = findAttempt(data.attemptId, token);
         if (a.phase !== 'guard') throw fail('This login attempt no longer accepts codes.');
         const code = text(data.code, 10); if (!/^[a-zA-Z0-9]{5}$/.test(code)) throw fail('Steam Guard codes must contain 5 characters.');

@@ -117,12 +117,18 @@ test('result cache can store a known payload size without recomputing JSON lengt
 
 test('SSE status streams stay isolated and search plus live-player lookups can be repeated safely', async t => {
   const f = await fixture(t, { accounts: [{ id: 'mine', name: 'Mine', games: [] }, { id: 'other', name: 'Other', games: [] }] });
+  assert.equal(f.app.cfg.accounts.length, 1);
+  assert.equal(f.app.cfg.accounts[0].id, 'mine');
   const login = await fetch(f.base + '/api/panel/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: PASSWORD }) });
   const cookie = login.headers.get('set-cookie').split(';')[0];
   const sse = await fetch(f.base + '/api/events?account=mine&once=1', { headers: { Cookie: cookie, 'Accept-Encoding': 'identity' } });
   const body = await sse.text();
   assert.match(body, /"mine"/);
-  assert.match(body, /"other"/);
+  assert.doesNotMatch(body, /"other"/);
+  const guest = await fetch(f.base + '/api/panel/session');
+  const guestCookie = guest.headers.get('set-cookie').split(';')[0];
+  const guestSse = await fetch(f.base + '/api/events?account=mine&once=1', { headers: { Cookie: guestCookie, 'Accept-Encoding': 'identity' } });
+  assert.doesNotMatch(await guestSse.text(), /"mine"/);
 
   const session = await fetch(f.base + '/api/panel/session', { headers: { Cookie: cookie } });
   const csrf = (await session.json()).csrf;
