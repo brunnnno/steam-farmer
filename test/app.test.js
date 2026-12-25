@@ -612,7 +612,10 @@ test('PIN-free auto-session, direct 1-click unlock/remove, SamRewritten statisti
       if(decoded.explicit_reset&&(!decoded.stats||!decoded.stats.length)){
         for(const k of stateStats.keys())stateStats.set(k,0);
       }
-      for(const s of decoded.stats||[])stateStats.set(Number(s.stat_id),Number(s.stat_value)>>>0);
+      for(const s of decoded.stats||[]){
+        const id=Number(s.stat_id),before=stateStats.get(id)??0,next=Number(s.stat_value)>>>0;
+        stateStats.set(id,decoded.explicit_reset?next:(id===1?(before|next)>>>0:Math.max(before,next)));
+      }
       crc++;
       queueMicrotask(()=>cb(Buffer.from(Schema.CMsgClientStoreUserStatsResponse.encode({game_id:'34830',eresult:1,crc_stats:crc,stats_out_of_date:false,stats_failed_validation:[]}).finish()),{msg:EMsg.ClientStoreUserStatsResponse}));
     }else if(typeof cb==='function'){

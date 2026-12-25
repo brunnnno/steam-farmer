@@ -1950,7 +1950,7 @@ function renderObservedChanges(){
 }
 let lastDirectAchWriteAt = 0;
 async function pollAchievements(context,{signal}){
-  if(typeof window.testUI==='undefined'&&Date.now()-lastDirectAchWriteAt<12000)return;
+  if(experimentBusy)return;
   const suffix=achievementRevision?'&revision='+encodeURIComponent(achievementRevision):'';
   const data=await api(`/api/achievements?accountId=${encodeURIComponent(context.account)}&appid=${context.id}&method=${context.method}&live=1${suffix}`,undefined,{signal});
   if(signal.aborted||!liveAllowed(context))return;
@@ -2368,9 +2368,11 @@ function renderAchModal(page=achievementPage) {
       tdAction.append(element('span',a.unlocked===true?'✓ Verified':a.unlocked===false?'Locked':'Not verified','ach-state'+(a.unlocked===true?' verified':'')));
       if(liveProto){
         const actionWrap=element('div',undefined,'sam-row-actions');
-        if(a.unlocked===true&&!a.serverControlled&&a.apiname){
+        if(a.unlocked===true&&eligibleForLock(a)){
           const remove=button(experimentBusy?'Applying…':'Lock',()=>directApplyChanges({selection:[{apiname:a.apiname,action:'remove'}],resetCounters:true}),'btn-clear sam-quick-btn');
           remove.disabled=experimentBusy||!allowActivation;actionWrap.append(remove);
+        }else if(a.unlocked===true&&a.serverControlled){
+          actionWrap.append(element('small','Protected by Steam','ach-protected'));
         }else if(a.unlocked===false&&!a.serverControlled&&a.apiname){
           const unlock=button(experimentBusy?'Applying…':'Unlock',()=>directApplyChanges({selection:[{apiname:a.apiname,action:'unlock'}]}),'btn-main sam-quick-btn');
           unlock.disabled=experimentBusy||!allowActivation;actionWrap.append(unlock);
@@ -2409,52 +2411,8 @@ async function directApplyChanges({selection,bulkAction,resetCounters,forceFresh
   const id=currentAchAppId,account=activeAccountId,title=currentAchGameName,serial=achSerial;
   const stealth=Boolean($('stealthModeToggle')?.checked);
   const resetToggle=$('samResetStatsOnLockToggle'); const wantReset=resetToggle?resetToggle.checked:true; const effectiveReset=resetCounters!==undefined?Boolean(resetCounters):(wantReset&&(bulkAction==='lock_all'||wipeStats||(Array.isArray(selection)&&selection.some(i=>i.action==='remove'))));
-  const nowSec=Math.floor(Date.now()/1000);
-  const rollback=new Map(currentAchList.map(r=>[r.apiname,{
-    unlocked:r.unlocked,
-    unlockTimestamp:r.unlockTimestamp,
-    batchSupport:r.batchSupport?{...r.batchSupport}:undefined,
-    removalSupport:r.removalSupport?{...r.removalSupport}:undefined,
-    compatibility:r.compatibility?{...r.compatibility}:undefined
-  }]));
-
-  // 0 ms Optimistic UI update in memory before network request
-  const applyRowOptimistic=(row,wantUnlock)=>{
-    row.unlocked=wantUnlock;
-    row.unlockTimestamp=wantUnlock?nowSec:0;
-    row.batchSupport={...(row.batchSupport||{}),canRemove:wantUnlock,canReactivate:!wantUnlock};
-    row.removalSupport={...(row.removalSupport||{}),canRemove:wantUnlock};
-    if(!wantUnlock&&row.compatibility){
-      row.compatibility={...row.compatibility,canUnlock:true,status:row.compatibility.status==='already_unlocked'?'provisional':row.compatibility.status};
-    }
-  };
-  if(bulkAction==='unlock_all'){
-    for(const row of currentAchList){
-      if(!row.serverControlled&&row.unlocked!==true)applyRowOptimistic(row,true);
-    }
-  }else if(bulkAction==='lock_all'||wipeStats){
-    for(const row of currentAchList){
-      applyRowOptimistic(row,false);
-    }
-  }else if(bulkAction==='refresh_dates'){
-    for(const row of currentAchList){
-      if(!row.serverControlled&&row.unlocked===true)applyRowOptimistic(row,true);
-    }
-  }else if(Array.isArray(selection)){
-    const byApi=new Map(currentAchList.map(r=>[r.apiname,r]));
-    for(const item of selection){
-      const row=byApi.get(item.apiname);
-      if(row)applyRowOptimistic(row,item.action==='unlock');
-    }
-    if(selection.length===1){
-      const row=byApi.get(selection[0].apiname);
-      showAchievementToast({name:row?.name||selection[0].apiname,gameName:title,iconUrl:row?.iconOpen,action:selection[0].action});
-    }
-  }
-  clearAchievementSelection();
-  const scroll=$('achListContainer')?.scrollTop||0;
+  experimentBusy=true;
   renderAchModal(achievementPage);
-  if($('achListContainer'))$('achListContainer').scrollTop=scroll;
 
   try{
     const cleanDatesToggle=$('samCleanStaleDatesToggle');
@@ -2477,22 +2435,32 @@ async function directApplyChanges({selection,bulkAction,resetCounters,forceFresh
     lastDirectAchWriteAt=Date.now();
     if(serial===achSerial&&id===currentAchAppId&&account===activeAccountId){
       achievementPreviews.delete(previewKey(account,id,currentAchMethod));
-      achCache.set(`${account}:${id}`,{achievements:currentAchList,statistics:currentStatsList});
-      rememberAchievements(previewKey(account,id,'protocol'),{achievements:currentAchList});
-      if($('undoLastOperationBtn'))$('undoLastOperationBtn').hidden=false;
-      renderAchModal(achievementPage);
-      if(liveContext)achievementLive.start({...liveContext,method:'protocol'});
+      if(Array.isArray(result.achievements)&&result.achievements.length){
+        currentAchList=AchievementRarity.normalizeRows(result.achievements.map(a=>({...a,name:String(a.name||a.apiname||'Achievement'),description:String(a.description||''),unlocked:typeof a.unlocked==='boolean'?a.unlocked:null})));
+      }
+      await openAchModal(id,title,true,'protocol');
+      if(result.outcome==='confirmed'){
+        if($('undoLastOperationBtn'))$('undoLastOperationBtn').hidden=false;
+        if(Array.isArray(selection)&&selection.length===1){
+          const row=(result.achievements||currentAchList).find(a=>a.apiname===selection[0].apiname);
+          const locked=selection[0].action==='remove';
+          if(row&&row.unlocked===(locked?false:true))showAchievementToast({name:row?.name||selection[0].apiname,gameName:title,iconUrl:row?.iconOpen,action:selection[0].action});
+        }
+        notice(result.message||'Steam confirmed the achievement changes.');
+      }else{
+        notice(result.message||'Steam did not confirm the achievement change. The list was re-read from Steam.');
+      }
+    }else{
+      notice(result.message||'Steam confirmed the achievement changes.');
     }
-    notice(result.message||'Steam confirmed the achievement changes.');
   }catch(e){
     if(serial===achSerial&&id===currentAchAppId&&account===activeAccountId){
-      for(const row of currentAchList){
-        const prev=rollback.get(row.apiname);
-        if(prev)Object.assign(row,prev);
-      }
-      renderAchModal(achievementPage);
+      try{await openAchModal(id,title,true,'protocol');}catch{renderAchModal(achievementPage);}
     }
     notice(e.message);
+  }finally{
+    experimentBusy=false;
+    if(serial===achSerial&&account===activeAccountId)renderAchModal(achievementPage);
   }
 }
 
@@ -2604,7 +2572,8 @@ async function confirmChangeSelection(preview,{id,account,serial,version,bulk=fa
   achievementPreviews.clear();experimentBusy=true;$('sharedProgressActions').replaceChildren();updateSelectionSummary();
   try{
     const payload={accountId:account,appid:id,selection:preview.selection,revision:preview.revision,confirmed:true,...(bulk?{bulk:true}:{}),...(bulkAction?{bulkAction}:{}),...(resetCounters?{resetCounters:true}:{})};
-    const result=await api('/api/achievement/change',payload);notice(result.message);
+    const result=await api('/api/achievement/change',payload);
+    notice(result.outcome==='confirmed'?(result.message||'Steam confirmed the achievement changes.'):(result.message||'Steam did not confirm the achievement change. The list was re-read from Steam.'));
   }
   catch(e){notice(e.message);}
   finally{experimentBusy=false;if(serial===achSerial&&id===currentAchAppId&&account===activeAccountId&&$('achModal').style.display==='flex')await openAchModal(id,title,true,'protocol');}
