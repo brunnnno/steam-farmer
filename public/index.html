@@ -14,10 +14,15 @@
   <link rel="shortcut icon" href="/logo.svg">
   <link rel="apple-touch-icon" href="/logo.svg">
   <link rel="manifest" href="/manifest.json">
-  <link rel="stylesheet" href="/design.css?v=70">
-  <meta name="theme-color" content="#000000">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,650&family=Source+Sans+3:wght@400;550;650&display=swap">
+  <link rel="stylesheet" href="/design.css?v=72">
+  <meta name="theme-color" content="#0a0b0e">
   <link rel="dns-prefetch" href="https://community.cloudflare.steamstatic.com">
-  <link rel="stylesheet" href="/style.css?v=71">
+  <link rel="dns-prefetch" href="https://shared.akamai.steamstatic.com">
+  <link rel="stylesheet" href="/style.css?v=72">
+  <link rel="stylesheet" href="/cinema.css?v=72">
 </head>
 <body><div id="networkStatusBanner" class="network-status-banner" role="status" aria-live="polite" hidden></div><div id="achToastContainer" class="ach-toast-container" aria-live="polite"></div><div id="notice" role="status" hidden style="position:fixed;bottom:20px;left:20px;right:20px;padding:16px;background:#182237;border:1px solid #38bdf8;border-radius:12px;z-index:2000;overflow-wrap:anywhere"></div>
   <div id="lockModal" role="dialog" aria-modal="true" aria-label="Dashboard sign in" class="modal-overlay auth-screen">
@@ -73,6 +78,7 @@
 
   <div id="achModal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="achGameTitle">
     <div class="ach-modal-card">
+      <div id="achModalArt" class="ach-modal-art" hidden></div>
       <div class="ach-header">
         <div class="ach-header-left">
           <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
@@ -323,6 +329,19 @@
   </nav>
 
   <div class="container">
+    <!-- Showcase cinematográfico de la biblioteca -->
+    <section id="heroCarouselSection" class="hero-carousel-section" aria-roledescription="carousel" aria-label="Featured games">
+      <div class="hero-carousel-viewport" id="heroCarouselViewport">
+        <div id="heroCarouselTrack" class="hero-carousel-track"></div>
+        <button id="heroCarouselPrev" type="button" class="hero-carousel-nav prev" aria-label="Previous">‹</button>
+        <button id="heroCarouselNext" type="button" class="hero-carousel-nav next" aria-label="Next">›</button>
+        <button id="heroCarouselSound" type="button" class="hero-carousel-tool sound" aria-label="Sound" aria-pressed="false">Sound</button>
+        <button id="heroCarouselPause" type="button" class="hero-carousel-tool pause" aria-label="Pause slideshow" aria-pressed="false">Pause slideshow</button>
+        <div class="hero-carousel-progress" aria-hidden="true"><span id="heroCarouselProgressFill"></span></div>
+        <div id="heroCarouselDots" class="hero-carousel-dots"></div>
+      </div>
+    </section>
+
     <div id="accountsBarSection" class="accounts-bar">
       <div class="accounts-bar-left">
         <span class="accounts-bar-label" data-i18n="activeProfileLabel">Your account:</span>
@@ -390,16 +409,6 @@
     <details id="securitySettings" class="advanced-settings security-settings" hidden><summary>Security</summary>
       <section class="ach-impact-review" id="securityPanel"><h3>Security</h3><p id="securitySummary">Passkeys, authenticator codes and recovery codes protect this dashboard.</p><div id="passkeyList" class="passkey-list"></div><div class="auth-security-actions"><input type="text" id="passkeyNameInput" maxlength="64" placeholder="Device name, e.g. Mi PC"><button class="btn-main" id="addPasskeyBtn" type="button">Add Passkey</button><button class="btn-action-sm" id="regenRecoveryBtn" type="button">Regenerate recovery codes</button><button class="btn-clear" id="revokeSessionsBtn" type="button">Close every session</button></div><ol id="freshRecoveryCodes" class="auth-recovery-list" hidden></ol></section>
     </details>
-
-    <!-- Galería Deslizante de Juegos Activos y Destacados -->
-    <section id="heroCarouselSection" class="hero-carousel-section" aria-label="Juegos destacados en curso">
-      <div class="hero-carousel-viewport">
-        <div id="heroCarouselTrack" class="hero-carousel-track"></div>
-        <button id="heroCarouselPrev" type="button" class="hero-carousel-nav prev" aria-label="Anterior">‹</button>
-        <button id="heroCarouselNext" type="button" class="hero-carousel-nav next" aria-label="Siguiente">›</button>
-        <div id="heroCarouselDots" class="hero-carousel-dots"></div>
-      </div>
-    </section>
 
     <section id="sessionOverviewPanel" class="dashboard-panel" aria-label="Session overview">
       <div class="section-heading"><div><span class="eyebrow" data-i18n="liveActivityEyebrow">LIVE ACTIVITY</span><h2 data-i18n="sessionOverviewTitle">Session overview</h2></div></div>
@@ -564,7 +573,7 @@
           <div class="sched-layout">
             <section id="schedSetup" class="sched-setup" data-mode="auto">
               <div id="schedSelectedGameHero" class="sched-game-hero-card">
-                <img id="schedSelectedGameBanner" src="https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/550/header.jpg" alt="" class="sched-game-hero-img">
+                <img id="schedSelectedGameBanner" src="https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/550/library_hero.jpg" alt="" class="sched-game-hero-img">
                 <div class="sched-game-hero-overlay"></div>
                 <div class="sched-game-hero-content">
                   <label class="sched-step" for="schedDashboardGameSelect"><b>1</b> Game</label>
@@ -843,18 +852,29 @@
   </div>
 
 
+  <div id="gameGalleryModal" role="dialog" aria-modal="true" aria-labelledby="gameGalleryTitle">
+    <div class="game-gallery-card">
+      <div class="game-gallery-head">
+        <h2 id="gameGalleryTitle">Game gallery</h2>
+        <button type="button" class="btn-action-sm" id="gameGalleryClose">Close</button>
+      </div>
+      <div class="game-gallery-stage" id="gameGalleryStage"></div>
+      <div class="game-gallery-thumbs" id="gameGalleryThumbs"></div>
+    </div>
+  </div>
+
   <nav id="viewTabs" class="view-tabs" aria-label="Secciones" hidden>
     <button type="button" data-view-tab="overview"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Summary</span></button>
     <button type="button" data-view-tab="scheduler"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg><span>Scheduler</span></button>
     <button type="button" data-view-tab="cards"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M9 8h6M9 12h6"/></svg><span>Cards</span></button>
     <button type="button" data-view-tab="captures"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8a2 2 0 0 1 2-2h2l1.5-2h5L16 6h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.5"/></svg><span>Screenshots</span></button>
   </nav>
-  <script src="/i18n-phrases.js?v=70" defer></script>
-  <script src="/i18n-dom.js?v=70" defer></script>
+  <script src="/i18n-phrases.js?v=72" defer></script>
+  <script src="/i18n-dom.js?v=72" defer></script>
   <script src="/achievement-rarity.js?v=68" defer></script>
   <script src="/achievement-availability.js?v=68" defer></script>
   <script src="/draft-settings.js?v=68" defer></script>
   <script src="/achievement-live.js?v=68" defer></script>
-  <script src="/app.js?v=71" defer></script>
+  <script src="/app.js?v=72" defer></script>
 </body>
 </html>
