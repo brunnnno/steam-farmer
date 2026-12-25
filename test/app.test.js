@@ -242,11 +242,13 @@ test('login Steam Guard, persistencia sin contraseña, renovación y anticolisi�
   const licenses=await f.request('/api/claim-free',{accountId:aid});assert.deepEqual(licenses.data.granted,{packages:[10],apps:[730]});
   await f.request('/api/steam/logout',{accountId:aid});assert.equal(f.app.vault.get(aid),null);
 });
-test('selección explícita multicuenta, rechazo de escritura de logros y entradas inválidas',async t=>{
+test('selección explícita de la cuenta personal, rechazo de escritura de logros y entradas inválidas',async t=>{
   const accounts=['a','b'].map(id=>({id,name:id,user:id,games:[],gameNames:{},sleepMode:{enabled:false,start:3,end:8}}));
   const f=await fixture(t,{accounts});await f.login();
+  assert.equal(f.app.cfg.accounts.length,1);assert.equal(f.app.cfg.accounts[0].id,'a');
   assert.equal((await f.request('/api/add',{appid:730})).response.status,400);
-  await f.request('/api/add',{accountId:'b',appid:730});assert.deepEqual(f.app.cfg.accounts[0].games,[]);assert.deepEqual(f.app.cfg.accounts[1].games,[730]);
+  await f.request('/api/add',{accountId:'a',appid:730});assert.deepEqual(f.app.cfg.accounts[0].games,[730]);
+  assert.equal((await f.request('/api/add',{accountId:'b',appid:730})).response.status,404);
   assert.equal((await f.request('/api/add',{accountId:'a',appid:-1})).response.status,400);
   for(const route of ['/api/unlock-batch','/api/lock-batch','/api/queue-achievements'])assert.equal((await f.request(route,{accountId:'a',appid:730,items:[]})).response.status,501);
   const result=await f.request('/api/achievements?accountId=a&appid=730');assert.equal(result.data.achievements[0].unlocked,false);
@@ -2175,6 +2177,8 @@ test('PIN-free auto-session, direct 1-click unlock/remove, SamRewritten statisti
   assert.ok(Array.isArray(gzipStatusRes.data.accounts));
 
   // 33. v67 Steam QR Login End-to-End Flow (/api/steam/qr, remoteInteraction -> scanned, qrChallengeUrl refresh, authenticated -> sf_owned cookie & ISO 18004 QR SVG)
+  await f.request("/api/account/remove", { accountId: "user2" });
+  assert.equal(f.app.cfg.accounts.length, 0);
   const { buildQrMatrix, generateQrSvg } = require("../lib/qr-svg");
   const sampleQr = generateQrSvg("https://s.team/q/1-3948572938475928374");
   assert.ok(sampleQr.dataUrl.startsWith("data:image/svg+xml;base64,"));
@@ -2273,6 +2277,7 @@ test('residue auditor and restore points work end-to-end through the API with au
 
 test('account health endpoint reports the selected account and requires a panel session', async t => {
   const f = await fixture(t, { accounts: [{ id: 'a', name: 'A', games: [] }, { id: 'b', name: 'B', games: [] }] });
+  assert.equal(f.app.cfg.accounts.length, 1); assert.equal(f.app.cfg.accounts[0].id, 'a');
   assert.equal((await f.request('/api/health?accountId=a')).response.status, 401);
   await f.login(); await f.request('/api/status');
   Object.assign(f.app.states.get('a'), { connected: true, tokenAccountMatches: true, webCookies: 'sessionid=x', isFarming: true, playedGames: [730] });
@@ -2280,15 +2285,14 @@ test('account health endpoint reports the selected account and requires a panel 
   assert.equal(a.response.status, 200); assert.equal(a.data.accountId, 'a');
   assert.equal(a.data.checks.find(c => c.id === 'steam').level, 'ok');
   assert.ok(a.data.checks.some(c => c.id === 'memory'));
-  const b = await f.request('/api/health?accountId=b');
-  assert.equal(b.data.checks.find(c => c.id === 'steam').level, 'error', 'each account reports its own state');
+  assert.equal((await f.request('/api/health?accountId=b')).response.status, 404);
   assert.equal((await f.request('/api/health?accountId=missing')).response.status, 404);
 });
 
 test('push notifications: per-account subscriptions, no key leaks in status, test sends and expired cleanup', async t => {
   const crypto = require('node:crypto');
   const pushed = [];let nextStatus = 201;
-  const f = await fixture(t, { accounts: [{ id: 'a', name: 'A', games: [], gameNames: { 550: 'Left 4 Dead 2' } }, { id: 'b', name: 'B', games: [] }] }, { pushFetch: async (url, opts) => { pushed.push({ url, opts }); return { status: nextStatus }; } });
+  const f = await fixture(t, { accounts: [{ id: 'a', name: 'A', games: [], gameNames: { 550: 'Left 4 Dead 2' } }] }, { pushFetch: async (url, opts) => { pushed.push({ url, opts }); return { status: nextStatus }; } });
   assert.equal((await f.request('/api/push/config')).response.status, 401);
   await f.login();
   const config = await f.request('/api/push/config');
@@ -2302,7 +2306,7 @@ test('push notifications: per-account subscriptions, no key leaks in status, tes
   const raw = JSON.stringify(status.data);
   assert.ok(!raw.includes('device-1') && !raw.includes(subscription.keys.auth), 'status never exposes endpoints or keys');
   assert.equal(status.data.accounts.find(a => a.id === 'a').pushDevices, 1);
-  assert.equal((await f.request('/api/push/test', { accountId: 'b' })).response.status, 409, 'another account has no devices');
+  assert.equal((await f.request('/api/push/test', { accountId: 'b' })).response.status, 404, 'unknown accounts are rejected');
   const sent = await f.request('/api/push/test', { accountId: 'a' });
   assert.equal(sent.data.sent, 1); assert.equal(pushed[0].url, subscription.endpoint);
   assert.equal(pushed[0].opts.headers['Content-Encoding'], 'aes128gcm');
@@ -2318,7 +2322,7 @@ test('push notifications: per-account subscriptions, no key leaks in status, tes
 });
 
 test('timed API: daily cap, queue skip/move and error pause are exposed per account', async t => {
-  const f = await fixture(t, { accounts: [{ id: 'a', name: 'A', games: [] }, { id: 'b', name: 'B', games: [] }] });
+  const f = await fixture(t, { accounts: [{ id: 'a', name: 'A', games: [] }] });
   await f.login(); await f.request('/api/status');
   const FakeClient = class extends EventEmitter { constructor() { super(); this.steamID = { toString: () => '76561198000000001' }; this.playingState = { blocked: false }; this._send = () => {}; this.gamesPlayed = () => {}; } };
   Object.assign(f.app.states.get('a'), { connected: true, tokenAccountMatches: true, steamId64: '76561198000000001' });
@@ -2334,11 +2338,29 @@ test('timed API: daily cap, queue skip/move and error pause are exposed per acco
   assert.deepEqual(move.data.remaining.map(r => r.apiname), ['X3', 'X1']);
   assert.equal((await f.request('/api/achievement/timed', { accountId: 'a', appid: 550, action: 'skip_item', apiname: 'NOPE' })).response.status, 409);
   assert.equal((await f.request('/api/achievement/timed', { accountId: 'a', appid: 550, action: 'skip_item' })).response.status, 400);
-  // Otra cuenta no ve ni toca este programa.
+  // Una cuenta desconocida no ve ni toca este programa.
   const other = await f.request('/api/achievement/timed', { accountId: 'b', appid: 550, action: 'skip_item', apiname: 'X1' });
-  assert.equal(other.response.status, 409); assert.deepEqual(mgr.status('a', 550).remaining.map(r => r.apiname), ['X3', 'X1']);
+  assert.equal(other.response.status, 404); assert.deepEqual(mgr.status('a', 550).remaining.map(r => r.apiname), ['X3', 'X1']);
   // El estado del programa llega al panel con la lista de acciones de cola.
   const status = await f.request('/api/status');
   assert.equal(status.data.accounts.find(a => a.id === 'a').activeTimedJobs[0].maxPerDay, 2);
   mgr.cancelAll();
+});
+
+test('single personal account mode reconnects instead of creating a second profile', async t => {
+  const f = await fixture(t);
+  await f.login();
+  const first = await f.request('/api/steam/login', { user: 'owner', password: 'pw' });
+  const done = await f.request('/api/steam/guard', { attemptId: first.data.attemptId, code: 'ABCDE' });
+  assert.equal(done.data.phase, 'authenticated');
+  assert.equal(f.app.cfg.accounts.length, 1);
+  const personalId = done.data.accountId;
+  const again = await f.request('/api/steam/login', { user: 'owner', password: 'pw' });
+  const redone = await f.request('/api/steam/guard', { attemptId: again.data.attemptId, code: 'ABCDE' });
+  assert.equal(redone.data.phase, 'authenticated');
+  assert.equal(redone.data.accountId, personalId);
+  assert.equal(f.app.cfg.accounts.length, 1);
+  const html = fs.readFileSync(path.join(__dirname, '../public/index.html'), 'utf8');
+  assert.doesNotMatch(html, /\+ Add Account|saasLandingSection|MULTI-ACCOUNT IDLE CLUSTER/);
+  assert.match(html, /id="personalConnectSection"/);
 });

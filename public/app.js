@@ -23,8 +23,8 @@ const i18n = {
     controlRoomEyebrow: "CENTRO DE CONTROL",
     liveActivityEyebrow: "ACTIVIDAD EN VIVO",
     makeItYoursEyebrow: "PERSONALIZA TU SESIÓN",
-    activeProfileLabel: "Perfil Activo:",
-    addAccountBtn: "+ Agregar Cuenta",
+    activeProfileLabel: "Tu cuenta:",
+    addAccountBtn: "Conectar Steam",
     accountOptionsLabel: "Opciones de cuenta",
     refreshSessionBtn: "Renovar sesión de Steam",
     signOutSteamBtn: "Cerrar sesión de Steam",
@@ -70,9 +70,9 @@ const i18n = {
     demoBannerEyebrow: "MODO DEMOSTRACIÓN INTERACTIVO",
     demoBannerTitle: "Modo Demostración: Conecta tu cuenta de Steam para aplicar cambios en vivo",
     demoBannerDesc: "Explora la interfaz de SamRewritten, filtros de rareza (Mítico, Épico, Raro, Común), editor de estadísticas INT/FLOAT, Tiempos Programados y el buscador público de Steam sin iniciar sesión.",
-    guestUserLabel: "Modo Invitado",
-    guestConnectionDetails: "Explora la biblioteca de demostración o conecta tu cuenta de Steam para operar en vivo.",
-    guestStatusText: "Invitado",
+    guestUserLabel: "Sin cuenta de Steam",
+    guestConnectionDetails: "Conecta tu cuenta de Steam para usar el panel.",
+    guestStatusText: "Sin conectar",
     offlineBannerText: "⚠️ Sin conexión a internet: Las actualizaciones en vivo están en pausa.",
     onlineBannerText: "🟢 Conexión a internet restablecida.",
     footerStatus: "🟢 Sistema Operativo",
@@ -81,15 +81,15 @@ const i18n = {
     footerToolSam: "Gestor de Logros (SAM)",
     footerToolAsf: "Farmeo de Cromos (ASF)",
     footerToolTasks: "Centro de Tareas",
-    footerToolDocs: "Documentación",
-    footerCommunity: "Enlaces Comunitarios",
+    footerToolDocs: "Resumen de sesión",
+    footerCommunity: "Steam",
     footerSteamStatus: "Estado de la Red de Steam ↗",
     footerReportIssue: "Reporte de Problemas ↗",
     landingHeroEyebrow: "AUTONOMOUS STEAM CLOUD CONTROL ROOM · v3.1.0",
     landingHeroTitle: "Tu Centro de Control Autónomo para Steam",
     landingHeroLead: "Impulsa tus Horas, Cromos y Logros de Steam en la Nube",
     landingHeroSubtitle: "Farmea cromos 24/7 en la nube sin tener la PC encendida con la regla óptima de 2 horas de ASF, gestiona logros y estadísticas INT/FLOAT por protocolo nativo y programa desbloqueos humanizados con persistencia en PostgreSQL.",
-    landingConnectBtn: "+ Conectar Cuenta de Steam",
+    landingConnectBtn: "Conectar Steam",
     landingLiveDemoBtn: "Explorar Demostración Interactiva ↓",
     floatCard1Eyebrow: "COUNTER-STRIKE 2 · #730",
     floatCard1Title: "+2,840 Horas Farmeadas · Logro Mítico",
@@ -219,8 +219,8 @@ const i18n = {
     controlRoomEyebrow: "YOUR STEAM CONTROL ROOM",
     liveActivityEyebrow: "LIVE ACTIVITY",
     makeItYoursEyebrow: "MAKE IT YOURS",
-    activeProfileLabel: "Active Profile:",
-    addAccountBtn: "+ Add Account",
+    activeProfileLabel: "Your account:",
+    addAccountBtn: "Connect Steam",
     accountOptionsLabel: "Account options",
     refreshSessionBtn: "Refresh Steam session",
     signOutSteamBtn: "Sign out of Steam",
@@ -266,9 +266,9 @@ const i18n = {
     demoBannerEyebrow: "INTERACTIVE SHOWCASE · GUEST DEMO MODE",
     demoBannerTitle: "Demo Mode: Connect your Steam account to apply changes live",
     demoBannerDesc: "Explore the SamRewritten interface, rarity filters (Mythic, Epic, Rare, Common), INT/FLOAT statistics editor, Timed Modifications, and live Steam Store game search right now without logging in.",
-    guestUserLabel: "Guest Mode",
-    guestConnectionDetails: "Explore the demo catalog or connect your Steam account to operate live.",
-    guestStatusText: "Guest",
+    guestUserLabel: "No Steam account",
+    guestConnectionDetails: "Connect your Steam account to use this panel.",
+    guestStatusText: "Not connected",
     offlineBannerText: "⚠️ Connection lost: You are currently offline. Live updates are paused.",
     onlineBannerText: "🟢 Connection restored: Back online.",
     footerStatus: "🟢 System Operational",
@@ -277,15 +277,15 @@ const i18n = {
     footerToolSam: "Achievement Manager (SAM)",
     footerToolAsf: "Card Farming (ASF)",
     footerToolTasks: "Task Center",
-    footerToolDocs: "Documentation",
-    footerCommunity: "Community Links",
+    footerToolDocs: "Session overview",
+    footerCommunity: "Steam",
     footerSteamStatus: "Steam Network Status ↗",
     footerReportIssue: "Report an Issue ↗",
     landingHeroEyebrow: "AUTONOMOUS STEAM CLOUD CONTROL ROOM · v3.1.0",
     landingHeroTitle: "Autonomous Steam Cloud Control Room",
     landingHeroLead: "Start Boosting Your Steam Hours, Cards & Achievements in the Cloud",
     landingHeroSubtitle: "Farm trading cards 24/7 in the cloud without keeping your PC on using ASF's optimal 2-hour rule, manage achievements and INT/FLOAT stats via native Steam protocol, and schedule humanized Box-Muller unlocks with PostgreSQL persistence.",
-    landingConnectBtn: "+ Connect Steam Account",
+    landingConnectBtn: "Connect Steam",
     landingLiveDemoBtn: "Explore Interactive Demo ↓",
     floatCard1Eyebrow: "COUNTER-STRIKE 2 · #730",
     floatCard1Title: "+2,840 Farmed Hours · Mythic Achievement",
@@ -698,7 +698,7 @@ async function api(endpoint, body, {signal,retries=4}={}) {
   return data;
 }
 function showLock() { resetSettingsDrafts();achievementPreviews.clear();loginSerial++;searchSerial++; csrf = ''; stopLoginPoll(); if(eventSource){try{eventSource.close();}catch{}eventSource=null;} $('lockModal').style.display = 'flex'; $('addAccModal').style.display = 'none'; closeAchModal();accounts=[];active=null;renderAccountsTabs([],'');renderCardFarming(null);$('gamesGrid').replaceChildren();gamesSnapshot='';$('historyList').replaceChildren();$('searchResults').replaceChildren();$('userLabel').textContent='Unlock the panel to view your account';$('connectionDetails').textContent='';for(const input of document.querySelectorAll('input[type="password"]'))input.value=''; }
-async function checkAuth() { localStorage.removeItem('farmer_pin'); const serial=loginSerial,previousCsrf=csrf; try { const data=await api('/api/panel/session');if(serial!==loginSerial||previousCsrf!==csrf)return;csrf=data.csrf; $('lockModal').style.display = 'none'; await loadStatus(); } catch { if(serial===loginSerial&&previousCsrf===csrf)showLock(); } }
+async function checkAuth() { localStorage.removeItem('farmer_pin'); const serial=loginSerial,previousCsrf=csrf; try { const data=await api('/api/panel/session');if(serial!==loginSerial||previousCsrf!==csrf)return;csrf=data.csrf; if(!data.isAdmin){showLock();return;} $('lockModal').style.display = 'none'; await loadStatus(); } catch { if(serial===loginSerial&&previousCsrf===csrf)showLock(); } }
 async function unlock() { const serial=++loginSerial;try { const data=await api('/api/panel/login', { password: $('pinInput').value });if(serial!==loginSerial)return;csrf=data.csrf; $('pinInput').value = ''; $('lockModal').style.display = 'none'; await loadStatus(); } catch (e) { if(serial===loginSerial)notice(e.message); } }
 async function lock() { try { await api('/api/panel/logout', {}); showLock(); } catch (e) { notice(e.message); } }
 async function changePanelPassword() {
@@ -831,7 +831,8 @@ function setGuestModeLayout(isGuest) {
   const guest = Boolean(isGuest);
   document.body.classList.toggle('has-account', !guest);
   if ($('viewTabs')) $('viewTabs').hidden = guest;
-  if ($('saasLandingSection')) $('saasLandingSection').hidden = !guest;
+  if ($('personalConnectSection')) $('personalConnectSection').hidden = !guest;
+  if ($('librarySection')) $('librarySection').hidden = guest;
   if ($('headerGuestConnectBtn')) {
     $('headerGuestConnectBtn').hidden = !guest;
     $('headerGuestConnectBtn').textContent = t('landingConnectBtn');
@@ -843,7 +844,7 @@ function setGuestModeLayout(isGuest) {
   if ($('collisionBypassBtn')) $('collisionBypassBtn').hidden = guest;
   if ($('badgeStatus')) $('badgeStatus').hidden = guest;
   if ($('accountsBarSection')) $('accountsBarSection').hidden = guest;
-  if ($('ownerUnlockNavBtn')) $('ownerUnlockNavBtn').hidden = !guest;
+  if ($('ownerUnlockNavBtn')) $('ownerUnlockNavBtn').hidden = true;
   if ($('browserLogoutNavBtn')) $('browserLogoutNavBtn').hidden = guest;
   if ($('heroCarouselSection')) $('heroCarouselSection').hidden = guest;
   if ($('sessionOverviewPanel')) $('sessionOverviewPanel').hidden = guest;
@@ -884,7 +885,8 @@ async function loadStatus() {
       $('connectionDetails').textContent = t('guestConnectionDetails');
       $('userLabel').textContent = t('guestUserLabel');
       $('statusText').textContent = t('guestStatusText');
-      renderDemoCatalog();
+      if ($('demoBannerContainer')) $('demoBannerContainer').replaceChildren();
+      $('gamesGrid').replaceChildren();
       gamesSnapshot = '';
       return;
     }
@@ -913,7 +915,6 @@ let automationsSnapshot='';
 function renderAutomationsPanel(account) {
   const panel = $('automationsPanel');
   if (!panel) return;
-  renderClusterPanel(accounts);
   if (account) {
     const snapshot=JSON.stringify([account.id,currentLang,account.runningGames,account.activeTimedJobs,account.recentTimedEvents,account.cardDropGames,account.craftableBadges,account.farmingPhase,account.cardFarming,account.autoDiscoveryQueue,account.lastDiscoveryQueueAt,account.gameNames,account.pausedManually]);
     if(snapshot===automationsSnapshot)return;
@@ -1180,7 +1181,8 @@ function renderCardFarming(account){
 }
 function renderAccountsTabs(list, selected) {
   const snapshot = JSON.stringify([selected,streamerMode,list.map(a=>[a.id,a.name,a.games.length])]); if(snapshot===tabsSnapshot)return; tabsSnapshot=snapshot;
-  $('accountsTabsContainer').replaceChildren(...list.map(a => button(`${streamerMode ? maskText(a.name, 2) : a.name} (${a.games.length})`, () => switchAccount(a.id), 'acc-pill' + (a.id === selected ? ' active' : ''))));
+  const personal = list.find(a => a.id === selected) || list[0];
+  $('accountsTabsContainer').replaceChildren(...(personal ? [element('span', `${streamerMode ? maskText(personal.name, 2) : personal.name}`, 'acc-pill active')] : []));
 }
 function switchAccount(id) { if (id === activeAccountId) return; resetSettingsDrafts();activeAccountId = id; sessionStorage.setItem('sf_account', id); active = accounts.find(a=>a.id===id); closeAchModal(); loadStatus(); }
 function renderPresets(list) { const snapshot=JSON.stringify(list);if(snapshot===presetsSnapshot)return;presetsSnapshot=snapshot; $('presetsContainer').replaceChildren(element('span','Presets:')); for (const p of list) $('presetsContainer').append(button(p.name, () => applyPreset(p.key), 'chip')); }
@@ -1246,37 +1248,6 @@ function renderDemoCatalog() {
   grid.replaceChildren(...cards);
 }
 
-function renderClusterPanel(list = accounts) {
-  const cont = $('clusterStatusContainer');
-  if (!cont) return;
-  cont.replaceChildren();
-  if (!Array.isArray(list) || !list.length) {
-    cont.append(element('small', 'No bots in cluster yet. Add multiple Steam accounts to farm hours and cards in parallel.'));
-    return;
-  }
-  for (const acc of list) {
-    const labelName = streamerMode ? maskText(acc.name, 2) : acc.name;
-    const stateLabel = !acc.connected ? 'Offline' : acc.isFarming ? `Farming (${(acc.runningGames || []).length} games)` : 'Standby';
-    const pill = button(
-      `${acc.connected ? '🟢' : '⚪'} ${labelName} · ${stateLabel}`,
-      () => switchAccount(acc.id),
-      'cluster-bot-pill' + (acc.id === activeAccountId ? ' active-bot' : '')
-    );
-    cont.append(pill);
-  }
-}
-
-async function runClusterAction(clusterAction) {
-  try {
-    const res = await api('/api/cluster/action', { action: clusterAction });
-    if (res?.message) notice(res.message);
-    await loadStatus();
-  } catch (e) {
-    notice(e.message);
-  }
-}
-
-
 function applyI18n(lang) {
   return applyLanguage(lang);
 }
@@ -1314,10 +1285,7 @@ function applyLanguage(lang) {
   if ($("footerCommunityTitle")) $("footerCommunityTitle").textContent = t("footerCommunity");
   if ($("footerLinkSteamStatus")) $("footerLinkSteamStatus").textContent = t("footerSteamStatus");
   if ($("footerLinkIssues")) $("footerLinkIssues").textContent = t("footerReportIssue");
-  if ($("landingHeroTitle")) $("landingHeroTitle").textContent = t("landingHeroTitle");
-  if ($("landingHeroSubtitle")) $("landingHeroSubtitle").textContent = t("landingHeroSubtitle");
-  if ($("btnLandingConnect")) $("btnLandingConnect").textContent = t("landingConnectBtn");
-  if ($("btnLandingLiveDemo")) $("btnLandingLiveDemo").textContent = t("landingLiveDemoBtn");
+  if ($("btnPersonalConnect")) $("btnPersonalConnect").textContent = t("landingConnectBtn");
   for (const el of document.querySelectorAll("[data-i18n]")) {
     const key = el.getAttribute("data-i18n");
     if (key) el.textContent = t(key);
@@ -1349,7 +1317,8 @@ function applyLanguage(lang) {
     renderGames(active.games);
     renderCardFarming(active);
   } else {
-    renderDemoCatalog();
+    if ($('demoBannerContainer')) $('demoBannerContainer').replaceChildren();
+    if ($('gamesGrid')) $('gamesGrid').replaceChildren();
     renderCardFarming(null);
   }
   // Resto de la interfaz (HTML fijo y lo que se dibuja después) en el mismo idioma.
@@ -1395,7 +1364,6 @@ function toggleStreamerMode() {
     $('connectionDetails').textContent = `${active.connected?'Steam connected':'Steam disconnected'} · ${active.webSessionReady?'Web session ready':'Web session not ready'}${dispSteamId?' · Steam ID: '+dispSteamId:''}`;
   }
   renderAccountsTabs(accounts, activeAccountId);
-  renderClusterPanel(accounts);
 }
 
 async function craftBadgeForGame(appidOverride = null) {
@@ -1591,6 +1559,7 @@ function switchLoginModalTab(mode = 'qr') {
   }
   if ($('qrLoginContainer')) $('qrLoginContainer').hidden = currentLoginModalMode !== 'qr';
   if ($('credentialsLoginContainer')) $('credentialsLoginContainer').hidden = currentLoginModalMode !== 'credentials';
+  if (currentLoginModalMode === 'credentials' && $('steamLoginMessage')) $('steamLoginMessage').textContent = '';
 }
 async function startQrLogin() {
   const serial = ++loginSerial;
@@ -1627,7 +1596,7 @@ async function startQrLogin() {
   }
 }
 function openAddAccModal() {
-  loginTarget = active && !active.user && active.tokenSource !== 'environment' ? active.id : null;
+  loginTarget = active && active.tokenSource !== 'environment' ? active.id : null;
   loginPollTransientErrors = 0;
   $('newAccUser').value = '';
   $('newAccName').value = '';
@@ -1702,15 +1671,19 @@ function handleLogin(data) {
         ? '⏳ Guardando sesión aprobada y conectando cuenta…'
         : '📱 Abrí la app de Steam en tu celular → Steam Guard → Escanear este QR';
   }
-  $('steamLoginMessage').textContent = data.phase === 'saving'
-    ? 'Guardando sesión aprobada y conectando cuenta…'
-    : data.phase === 'scanned'
-      ? '📲 QR escaneado en tu celular. Confirmá el acceso en la app de Steam…'
-      : data.phase === 'qr'
-        ? '📱 Esperando escaneo del código QR desde tu celular…'
-        : data.phase === 'guard'
-          ? ('Steam Guard: ' + (data.guards || []).map(g => /DeviceConfirmation/.test(g.label) ? 'approve the sign-in in the Steam mobile app' : /EmailCode/.test(g.label) ? 'enter the code sent by email' : /DeviceCode/.test(g.label) ? 'enter your authenticator code' : 'complete the Steam confirmation').join(' or '))
-          : 'Waiting for Steam confirmation…';
+  if (currentLoginModalMode === 'credentials' && (data.phase === 'qr' || data.phase === 'scanned' || data.mode === 'qr') && data.phase !== 'guard' && data.phase !== 'saving') {
+    $('steamLoginMessage').textContent = '';
+  } else {
+    $('steamLoginMessage').textContent = data.phase === 'saving'
+      ? 'Guardando sesión aprobada y conectando cuenta…'
+      : data.phase === 'scanned'
+        ? '📲 QR escaneado en tu celular. Confirmá el acceso en la app de Steam…'
+        : data.phase === 'qr'
+          ? '📱 Esperando escaneo del código QR desde tu celular…'
+          : data.phase === 'guard'
+            ? ('Steam Guard: ' + (data.guards || []).map(g => /DeviceConfirmation/.test(g.label) ? 'approve the sign-in in the Steam mobile app' : /EmailCode/.test(g.label) ? 'enter the code sent by email' : /DeviceCode/.test(g.label) ? 'enter your authenticator code' : 'complete the Steam confirmation').join(' or '))
+            : 'Waiting for Steam confirmation…';
+  }
   stopLoginPoll();
   loginTimer = setTimeout(pollLogin, data.phase === 'saving' ? 750 : 1400);
 }
@@ -3768,14 +3741,8 @@ async function unlockIndividualAchievement(row) {
 }
 async function addGame(id,name) {
   if (!activeAccountId) {
-    const firstId = Array.isArray(id) ? Number(id[0]) : Number(id);
-    const title = name || `Steam Game #${firstId}`;
-    if (firstId > 0 && !guestDemoGames.some(g => g.id === firstId)) {
-      guestDemoGames.unshift({ id: firstId, name: title });
-    }
-    if ($('searchInput')) $('searchInput').value = '';
-    renderDemoCatalog();
-    if (firstId > 0) await openAchModal(firstId, title, false, 'web', 'achievements');
+    notice(t('liveActionNotice'));
+    openAddAccModal();
     return;
   }
   const account=activeAccountId;
@@ -4211,9 +4178,6 @@ if($('btnShowcaseCard'))$('btnShowcaseCard').addEventListener('click',()=>openSh
 if($('closeShowcaseBtn'))$('closeShowcaseBtn').addEventListener('click',()=>closeShowcaseModal());
 if($('downloadShowcaseBtn'))$('downloadShowcaseBtn').addEventListener('click',()=>downloadShowcaseCard());
 if($('craftBadgeBtn'))$('craftBadgeBtn').addEventListener('click',()=>craftBadgeForGame());
-if($('clusterStartAllBtn'))$('clusterStartAllBtn').addEventListener('click',()=>runClusterAction('start_all'));
-if($('clusterPauseAllBtn'))$('clusterPauseAllBtn').addEventListener('click',()=>runClusterAction('pause_all'));
-if($('clusterCardsAllBtn'))$('clusterCardsAllBtn').addEventListener('click',()=>runClusterAction('cards_on_all'));
 if($('btnViewGrid'))$('btnViewGrid').addEventListener('click',()=>setLibraryViewMode('grid'));
 if($('btnViewList'))$('btnViewList').addEventListener('click',()=>setLibraryViewMode('list'));
 if($('langSelect')){$('langSelect').value=currentLang;$('langSelect').addEventListener('change',e=>applyLanguage(e.target.value));}
@@ -4225,12 +4189,8 @@ if($('copySteamIdBtn'))$('copySteamIdBtn').addEventListener('click',async()=>{
   try{await navigator.clipboard?.writeText(rawSid);}catch{}
   notice(currentLang==='es'?`SteamID64 copiado: ${streamerMode?maskText(rawSid,5):rawSid}`:`SteamID64 copied: ${streamerMode?maskText(rawSid,5):rawSid}`);
 });
-if($('btnLandingConnect'))$('btnLandingConnect').addEventListener('click',()=>openAddAccModal());
+if($('btnPersonalConnect'))$('btnPersonalConnect').addEventListener('click',()=>openAddAccModal());
 if($('headerGuestConnectBtn'))$('headerGuestConnectBtn').addEventListener('click',()=>openAddAccModal());
-if($('btnLandingLiveDemo'))$('btnLandingLiveDemo').addEventListener('click',()=>{
-  try{$('gamesGrid')?.scrollIntoView?.({behavior:'smooth'});}catch{}
-  openAchModal(730,'Counter-Strike 2',false,'web','achievements');
-});
 if($('footerLinkSam'))$('footerLinkSam').addEventListener('click',e=>{e.preventDefault();openAchModal(730,'Counter-Strike 2',false,active?.connected?'auto':'web','achievements');});
 if($('footerLinkAsf'))$('footerLinkAsf').addEventListener('click',e=>{if($('cardsPanel')){$('cardsPanel').hidden=false;$('cardsPanel').open=true;}setView('cards');});
 if($('footerLinkTasks'))$('footerLinkTasks').addEventListener('click',e=>{if($('automationsPanel'))$('automationsPanel').open=true;});
@@ -4239,7 +4199,7 @@ applyLanguage(currentLang);
 setLibraryViewMode(libraryViewMode);
 document.querySelector('[data-event-12]').addEventListener('change', function(event) { setSort(this.value); });
 document.querySelector('[data-event-13]').addEventListener('input', function(event) { scheduleAchSearch(this.value); });
-document.querySelector('[data-event-15]').addEventListener('click', function(event) { openAddAccModal(); });
+if(document.querySelector('[data-event-15]'))document.querySelector('[data-event-15]').addEventListener('click', function(event) { openAddAccModal(); });
 document.querySelector('[data-event-16]').addEventListener('click', function(event) { reloginAccount(); });
 document.querySelector('[data-event-17]').addEventListener('click', function(event) { logoutSteam(); });
 document.querySelector('[data-event-18]').addEventListener('click', function(event) { deleteCurrentAccount(); });

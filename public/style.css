@@ -92,9 +92,7 @@ body.achievement-open {
 }
 
 #lockModal {
-  display: none !important;
-  visibility: hidden !important;
-  pointer-events: none !important;
+  display: flex;
 }
 
 .container {
@@ -2832,6 +2830,26 @@ body.oled-theme {
   border-color: var(--primary-border);
   color: var(--primary);
   background: rgba(52, 211, 153, 0.08);
+}
+
+.personal-connect {
+  margin: 24px 0 32px;
+}
+.personal-connect-card {
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 28px 24px;
+  border: 1px solid var(--border, rgba(255,255,255,0.08));
+  border-radius: 16px;
+  background: var(--surface, #101826);
+  text-align: center;
+}
+.personal-connect-card h2 {
+  margin: 8px 0 10px;
+}
+.personal-connect-card p {
+  color: var(--text-muted);
+  margin-bottom: 18px;
 }
 
 .kpi-card {
