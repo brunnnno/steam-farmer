@@ -1,15 +1,15 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="es">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="description" content="SteamFarmer - Control room for Steam card farming, SamRewritten achievements, and Gaussian automation in the cloud.">
+  <meta name="description" content="SteamFarmer: sala de control para farmear cromos, gestionar logros con SamRewritten y automatizar tu sesión de Steam en la nube.">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="SteamFarmer · Autonomous Steam Cloud">
-  <meta property="og:description" content="Personal Steam session dashboard with verified achievement and statistics management.">
+  <meta property="og:title" content="SteamFarmer · Nube autónoma de Steam">
+  <meta property="og:description" content="Panel personal de sesión de Steam con gestión verificada de logros y estadísticas.">
   <meta property="og:image" content="https://community.cloudflare.steamstatic.com/public/shared/images/responsive/share_steam_logo.png">
   <meta name="twitter:card" content="summary_large_image">
-  <title>SteamFarmer · Control room</title>
+  <title>SteamFarmer · Sala de control</title>
   <link rel="icon" type="image/svg+xml" href="/logo.svg">
   <link rel="shortcut icon" href="/logo.svg">
   <link rel="apple-touch-icon" href="/logo.svg">
@@ -17,46 +17,46 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,650&family=Source+Sans+3:wght@400;550;650&display=swap">
-  <link rel="stylesheet" href="/design.css?v=73">
+  <link rel="stylesheet" href="/design.css?v=75">
   <meta name="theme-color" content="#0a0b0e">
   <link rel="dns-prefetch" href="https://community.cloudflare.steamstatic.com">
   <link rel="dns-prefetch" href="https://shared.akamai.steamstatic.com">
-  <link rel="stylesheet" href="/style.css?v=73">
-  <link rel="stylesheet" href="/cinema.css?v=73">
+  <link rel="stylesheet" href="/style.css?v=76">
+  <link rel="stylesheet" href="/cinema.css?v=75">
 </head>
 <body><div id="networkStatusBanner" class="network-status-banner" role="status" aria-live="polite" hidden></div><div id="achToastContainer" class="ach-toast-container" aria-live="polite"></div><div id="notice" role="status" hidden style="position:fixed;bottom:20px;left:20px;right:20px;padding:16px;background:#182237;border:1px solid #38bdf8;border-radius:12px;z-index:2000;overflow-wrap:anywhere"></div>
-  <div id="lockModal" role="dialog" aria-modal="true" aria-label="Dashboard sign in" class="modal-overlay auth-screen">
+  <div id="lockModal" role="dialog" aria-modal="true" aria-label="Inicio de sesión del panel" class="modal-overlay auth-screen">
     <div class="modal-box auth-card">
-      <span class="eyebrow" id="authEyebrow">PRIVATE ACCESS</span>
-      <h2 id="authTitle">Welcome back.</h2>
-      <p id="authLead">Sign in with a Passkey, a 6-digit authenticator code, or a recovery code.</p>
+      <span class="eyebrow" id="authEyebrow">ACCESO PRIVADO</span>
+      <h2 id="authTitle">Bienvenido de nuevo.</h2>
+      <p id="authLead">Entrá con Passkey, un código de 6 dígitos del autenticador o un código de recuperación.</p>
       <div id="authSetupPanel" hidden>
-        <p>Scan this QR with Google Authenticator, Authy or 1Password, then confirm the first 6-digit code.</p>
-        <img id="authSetupQr" class="auth-qr" alt="Authenticator QR code" hidden>
-        <p class="auth-secret-row"><span>Secret</span> <code id="authSetupSecret"></code></p>
+        <p>Escaneá este QR con Google Authenticator, Authy o 1Password y confirmá el primer código de 6 dígitos.</p>
+        <img id="authSetupQr" class="auth-qr" alt="Código QR del autenticador" hidden>
+        <p class="auth-secret-row"><span>Secreto</span> <code id="authSetupSecret"></code></p>
         <ol id="authSetupRecovery" class="auth-recovery-list"></ol>
       </div>
-      <button class="btn-main auth-passkey-btn" id="authPasskeyBtn" type="button" hidden>Sign in with Passkey</button>
-      <label class="auth-field-label" for="pinInput" id="authCodeLabel">Authenticator code</label>
+      <button class="btn-main auth-passkey-btn" id="authPasskeyBtn" type="button" hidden>Entrar con Passkey</button>
+      <label class="auth-field-label" for="pinInput" id="authCodeLabel">Código del autenticador</label>
       <input type="text" id="pinInput" inputmode="numeric" autocomplete="one-time-code" placeholder="000000" maxlength="16">
-      <button class="btn-main" style="width:100%;" id="authSubmitBtn" data-event-0="">Sign in</button>
-      <button class="btn-action-sm auth-switch-btn" id="authRecoveryToggle" type="button">Use a recovery code</button>
+      <button class="btn-main" style="width:100%;" id="authSubmitBtn" data-event-0="">Ingresar</button>
+      <button class="btn-action-sm auth-switch-btn" id="authRecoveryToggle" type="button">Usar un código de recuperación</button>
       <p id="authError" class="auth-error" hidden></p>
     </div>
   </div>
 
   <div id="addAccModal" class="modal-overlay">
     <div class="modal-box">
-      <h2>Connect your Steam account</h2>
-      <p>Sign in with a QR code or your Steam login. Your password is not saved.</p>
-      <input type="text" id="newAccName" placeholder="Account label (optional)" hidden>
+      <h2>Conectá tu cuenta de Steam</h2>
+      <p>Ingresá con un código QR o tu usuario de Steam. Tu contraseña no se guarda.</p>
+      <input type="text" id="newAccName" placeholder="Etiqueta de cuenta (opcional)" hidden>
       <div class="login-mode-tabs" role="tablist" aria-label="Método de inicio de sesión">
         <button type="button" id="loginTabQrBtn" class="login-mode-tab active" role="tab" aria-selected="true">📱 Escanear QR (Steam App)</button>
         <button type="button" id="loginTabCredentialsBtn" class="login-mode-tab" role="tab" aria-selected="false">🔑 Usuario y Contraseña</button>
       </div>
       <div id="qrLoginContainer" class="qr-login-container">
         <div class="qr-frame-box">
-          <img id="steamQrImage" class="steam-qr-image" alt="Steam QR Code" hidden>
+          <img id="steamQrImage" class="steam-qr-image" alt="Código QR de Steam" hidden>
           <div id="steamQrPlaceholder" class="steam-qr-placeholder">Generando código QR oficial de Steam…</div>
         </div>
         <div id="steamQrStatusBadge" class="steam-qr-status-badge">📱 Abrí la app de Steam en tu celular → Steam Guard → Escanear QR</div>
@@ -66,12 +66,12 @@
         </div>
       </div>
       <div id="credentialsLoginContainer" class="credentials-login-container">
-        <input type="text" id="newAccUser" autocomplete="username" placeholder="Steam login name (not email)">
-        <input type="password" id="newAccPassword" autocomplete="current-password" placeholder="Steam password">
+        <input type="text" id="newAccUser" autocomplete="username" placeholder="Usuario de Steam (no el email)">
+        <input type="password" id="newAccPassword" autocomplete="current-password" placeholder="Contraseña de Steam">
       </div>
-      <p id="steamLoginMessage" role="status" style="overflow-wrap:anywhere"></p><div id="guardControls" hidden><input id="steamGuardCode" autocomplete="one-time-code" maxlength="5" placeholder="Steam Guard code"><button class="btn-main" data-event-1="">Submit code</button></div><div style="display:flex; gap:10px; margin-top:10px;">
-        <button class="btn-main" style="flex:1;" id="connectSteamBtn" data-event-2="">Connect Account</button>
-        <button class="btn-clear" style="padding:14px;" data-event-3="">Cancel</button>
+      <p id="steamLoginMessage" role="status" style="overflow-wrap:anywhere"></p><div id="guardControls" hidden><input id="steamGuardCode" autocomplete="one-time-code" maxlength="5" placeholder="Código de Steam Guard"><button class="btn-main" data-event-1="">Enviar código</button></div><div style="display:flex; gap:10px; margin-top:10px;">
+        <button class="btn-main" style="flex:1;" id="connectSteamBtn" data-event-2="">Conectar cuenta</button>
+        <button class="btn-clear" style="padding:14px;" data-event-3="">Cancelar</button>
       </div>
     </div>
   </div>
@@ -82,45 +82,45 @@
       <div class="ach-header">
         <div class="ach-header-left">
           <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-            <h2 id="achGameTitle">Steam Achievements</h2>
+            <h2 id="achGameTitle">Logros de Steam</h2>
             <div id="achExternalMeta" class="ach-external-meta" style="display:inline-flex; gap:6px; align-items:center; flex-wrap:wrap;"></div>
           </div>
           <div style="display:flex; align-items:center; gap:10px; margin-top:4px;">
-            <span id="achProgressText" style="font-size:0.8rem; font-weight:600; color:var(--text-muted);">Syncing achievements...</span>
+            <span id="achProgressText" style="font-size:0.8rem; font-weight:600; color:var(--text-muted);">Sincronizando logros...</span>
             <div style="width:140px; height:6px; background:rgba(0,0,0,0.5); border-radius:999px; overflow:hidden; border:1px solid rgba(255,255,255,0.08);">
               <div id="achProgressFill" style="height:100%; width:0%; background:linear-gradient(90deg, var(--primary), var(--success)); transition:width 0.3s ease;"></div>
             </div>
           </div>
         </div>
         <div style="display:flex; gap:8px; align-items:center;">
-          <button class="btn-action-sm" data-event-4="" data-i18n="samRefreshBtn">Refresh</button>
-          <button class="btn-action-sm" data-event-5="" data-i18n="samCloseBtn">Close</button>
+          <button class="btn-action-sm" data-event-4="" data-i18n="samRefreshBtn">Actualizar</button>
+          <button class="btn-action-sm" data-event-5="" data-i18n="samCloseBtn">Cerrar</button>
         </div>
       </div>
 
       <div id="samTabsBar" class="sam-tabs-bar">
         <div class="sam-tabs-left">
-          <button id="tabAchievementsBtn" type="button" class="sam-tab-btn active" data-i18n="samTabAchievements">Achievements</button>
-          <button id="tabStatsBtn" type="button" class="sam-tab-btn" data-i18n="samTabStats">Statistics</button>
-          <button id="tabToolsBtn" type="button" class="sam-tab-btn" data-i18n="samTabTools">Timed, Timings &amp; Tools</button>
+          <button id="tabAchievementsBtn" type="button" class="sam-tab-btn active" data-i18n="samTabAchievements">Logros</button>
+          <button id="tabStatsBtn" type="button" class="sam-tab-btn" data-i18n="samTabStats">Estadísticas</button>
+          <button id="tabToolsBtn" type="button" class="sam-tab-btn" data-i18n="samTabTools">Tiempos y Herramientas</button>
         </div>
         <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-          <button id="undoLastOperationBtn" type="button" class="btn-action-sm" data-i18n="samUndoBtn" hidden>Undo last change</button>
+          <button id="undoLastOperationBtn" type="button" class="btn-action-sm" data-i18n="samUndoBtn" hidden>Deshacer último cambio</button>
           <details id="achAdvancedOptionsDrawer" class="ach-advanced-drawer">
             <summary class="btn-action-sm" style="cursor:pointer; list-style:none;">⚙️ Opciones</summary>
             <div class="ach-advanced-drawer-body">
               <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
-                <button class="filter-btn" data-filter="rarity" data-val="mythic" data-event-9=""><span class="rarity-dot mythic"></span><span data-i18n="filterMythicBtn">Mythic &lt;5%</span></button>
-                <button class="filter-btn" data-filter="rarity" data-val="epic" data-event-10=""><span class="rarity-dot epic"></span><span data-i18n="filterEpicBtn">Epic 5-20%</span></button>
-                <button class="filter-btn" data-filter="rarity" data-val="rare" data-event-11=""><span class="rarity-dot rare"></span><span data-i18n="filterRareBtn">Rare 20-50%</span></button>
-                <button class="filter-btn" data-filter="rarity" data-val="common" id="filterRarityCommonBtn"><span class="rarity-dot common"></span><span data-i18n="filterCommonBtn">Common &gt;50%</span></button>
-                <button class="filter-btn" type="button" id="btnDependencyTreeFilter" data-i18n="dependencyTreeBtn">Progression Tree</button>
+                <button class="filter-btn" data-filter="rarity" data-val="mythic" data-event-9=""><span class="rarity-dot mythic"></span><span data-i18n="filterMythicBtn">Mítico &lt;5%</span></button>
+                <button class="filter-btn" data-filter="rarity" data-val="epic" data-event-10=""><span class="rarity-dot epic"></span><span data-i18n="filterEpicBtn">Épico 5-20%</span></button>
+                <button class="filter-btn" data-filter="rarity" data-val="rare" data-event-11=""><span class="rarity-dot rare"></span><span data-i18n="filterRareBtn">Raro 20-50%</span></button>
+                <button class="filter-btn" data-filter="rarity" data-val="common" id="filterRarityCommonBtn"><span class="rarity-dot common"></span><span data-i18n="filterCommonBtn">Común &gt;50%</span></button>
+                <button class="filter-btn" type="button" id="btnDependencyTreeFilter" data-i18n="dependencyTreeBtn">Árbol de Progresión (Dependency Tree)</button>
               </div>
               <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:8px;">
-                <button id="selectPageAchievements" class="btn-action-sm sam-quick-btn" hidden>Select page</button>
-                <button id="invertPageAchievements" class="btn-action-sm sam-quick-btn" hidden>Invert</button>
-                <select id="achCompatibilityFilter" aria-label="Achievement compatibility filter"><option value="all" data-i18n="compatAll">Compatibility: All</option><option value="attemptable" data-i18n="compatAttemptable">Can attempt from this panel</option><option value="unavailable" data-i18n="compatUnavailable">Not available from this panel</option><option value="unknown" data-i18n="compatUnknown">Needs verification / data</option></select>
-                <details class="control-menu achievement-reading-options" id="achReadingOptions"><summary data-i18n="samReadingOptionsBtn">Reading options</summary><div class="control-menu-content"><label for="achReadMode" data-i18n="samReadingMethodLabel">Reading method</label><select id="achReadMode" aria-label="Achievement reading mode"><option value="auto" data-i18n="readModeAuto">Automatic (recommended)</option><option value="protocol" data-i18n="readModeProtocol">Verify through Steam session</option><option value="web" data-i18n="readModeWeb">Community reading</option></select><button id="btnDonorSchemaExplorer" type="button" class="btn-action-sm" data-i18n="donorSchemaBtn" style="margin-top:6px; width:100%;">🧬 Explore Schema (Donor ID)</button></div></details>
+                <button id="selectPageAchievements" class="btn-action-sm sam-quick-btn" hidden>Seleccionar página</button>
+                <button id="invertPageAchievements" class="btn-action-sm sam-quick-btn" hidden>Invertir</button>
+                <select id="achCompatibilityFilter" aria-label="Filtro de compatibilidad de logros"><option value="all" data-i18n="compatAll">Compatibilidad: Todos</option><option value="attemptable" data-i18n="compatAttemptable">Activables desde el panel</option><option value="unavailable" data-i18n="compatUnavailable">No disponibles desde el panel</option><option value="unknown" data-i18n="compatUnknown">Requiere verificación / datos</option></select>
+                <details class="control-menu achievement-reading-options" id="achReadingOptions"><summary data-i18n="samReadingOptionsBtn">Opciones de lectura</summary><div class="control-menu-content"><label for="achReadMode" data-i18n="samReadingMethodLabel">Método de lectura</label><select id="achReadMode" aria-label="Modo de lectura de logros"><option value="auto" data-i18n="readModeAuto">Automático (recomendado)</option><option value="protocol" data-i18n="readModeProtocol">Verificar por sesión de Steam</option><option value="web" data-i18n="readModeWeb">Lectura comunitaria</option></select><button id="btnDonorSchemaExplorer" type="button" class="btn-action-sm" data-i18n="donorSchemaBtn" style="margin-top:6px; width:100%;">🧬 Explorar Schema (Donor ID)</button></div></details>
               </div>
               <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-top:8px;">
                 <button id="samMasterResetBtn" type="button" class="btn-clear sam-quick-btn" data-i18n="samMasterResetBtn">🔥 Master Wipe (Resetear Todo)</button>
@@ -132,54 +132,54 @@
         </div>
       </div>
 
-      <section id="sharedProgressReview" class="shared-review" hidden aria-live="polite"><div class="shared-review-header"><div><span class="eyebrow">REVIEW BEFORE CONFIRMING</span><h3>Shared progress update</h3></div><button id="closeSharedReview" class="btn-action-sm">Hide review</button></div><div id="sharedProgressSummary" class="shared-counter"></div><div id="sharedProgressEffects" class="shared-effects"></div><div class="shared-review-footer"><p id="sharedProgressMessage"></p><div id="sharedProgressActions"></div></div></section>
+      <section id="sharedProgressReview" class="shared-review" hidden aria-live="polite"><div class="shared-review-header"><div><span class="eyebrow">REVISÁ ANTES DE CONFIRMAR</span><h3>Actualización de progreso compartido</h3></div><button id="closeSharedReview" class="btn-action-sm">Ocultar revisión</button></div><div id="sharedProgressSummary" class="shared-counter"></div><div id="sharedProgressEffects" class="shared-effects"></div><div class="shared-review-footer"><p id="sharedProgressMessage"></p><div id="sharedProgressActions"></div></div></section>
       <div class="privacy-banner" id="achPrivacyWarning"><span id="achReadMessage"></span></div>
 
       <div id="achMainPanel">
         <div class="ach-toolbar">
           <div class="ach-filters">
-            <button class="filter-btn active" data-filter="status" data-val="all" data-event-6="" data-i18n="filterAllBtn">All</button>
-            <button class="filter-btn" data-filter="status" data-val="unlocked" data-event-7="" data-i18n="filterUnlockedBtn">✓ Unlocked</button>
-            <button class="filter-btn" data-filter="status" data-val="locked" data-event-8="" data-i18n="filterLockedBtn">Locked</button>
+            <button class="filter-btn active" data-filter="status" data-val="all" data-event-6="" data-i18n="filterAllBtn">Todos</button>
+            <button class="filter-btn" data-filter="status" data-val="unlocked" data-event-7="" data-i18n="filterUnlockedBtn">✓ Desbloqueados</button>
+            <button class="filter-btn" data-filter="status" data-val="locked" data-event-8="" data-i18n="filterLockedBtn">Bloqueados</button>
           </div>
           <div id="achievementSelectionBar" class="achievement-selection" hidden>
-            <div class="achievement-selection-copy" hidden><strong id="achievementSelectionSummary" aria-live="polite">Achievements</strong><small id="achievementSelectionHint"></small></div>
+            <div class="achievement-selection-copy" hidden><strong id="achievementSelectionSummary" aria-live="polite">Logros</strong><small id="achievementSelectionHint"></small></div>
             <div class="achievement-selection-actions">
-              <button id="verifyAchievementChanges" class="btn-main sam-quick-btn">Enable achievement changes</button>
-              <button id="unlockAllAchievements" class="btn-main sam-quick-btn" hidden>Unlock all</button>
-              <button id="lockAllAchievements" class="btn-clear sam-quick-btn" hidden>Lock all</button>
-              <button id="reviewAchievementSelection" class="btn-main sam-quick-btn" disabled>Review selected changes</button>
-              <button id="clearAchievementSelection" class="btn-action-sm sam-quick-btn" hidden>Clear selection</button>
+              <button id="verifyAchievementChanges" class="btn-main sam-quick-btn">Activar cambios de logros</button>
+              <button id="unlockAllAchievements" class="btn-main sam-quick-btn" hidden>Desbloquear todo</button>
+              <button id="lockAllAchievements" class="btn-clear sam-quick-btn" hidden>Bloquear todo</button>
+              <button id="reviewAchievementSelection" class="btn-main sam-quick-btn" disabled>Revisar cambios seleccionados</button>
+              <button id="clearAchievementSelection" class="btn-action-sm sam-quick-btn" hidden>Limpiar selección</button>
             </div>
           </div>
           <div class="ach-toolbar-right">
             <select id="achSortSelect" data-event-12="" aria-label="Ordenar logros">
               <option value="percentage_desc" data-i18n="sortPercentageDesc">Orden de obtención (% más común primero)</option>
-              <option value="default" data-i18n="sortDefault">Orden original del juego</option>
+              <option value="default" data-i18n="sortDefault">Orden: Predeterminado</option>
               <option value="unlocked_first" data-i18n="sortUnlockedFirst">Desbloqueados primero</option>
               <option value="locked_first" data-i18n="sortLockedFirst">Bloqueados primero</option>
               <option value="rarity_rare" data-i18n="sortRarityRare">Más raros primero</option>
               <option value="alpha" data-i18n="sortAlpha">Alfabético (A-Z)</option>
             </select>
-            <div class="ach-search-wrap"><svg class="ach-search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input type="text" id="achSearchInput" placeholder="Search achievement..." data-event-13=""></div>
+            <div class="ach-search-wrap"><svg class="ach-search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input type="text" id="achSearchInput" placeholder="Buscar logro..." data-event-13=""></div>
           </div>
         </div>
 
         <div class="ach-source" hidden>
-          <strong>Read from Steam</strong>
-          <span id="achievementSource"></span><small id="achievementLiveStatus">Auto update · every 10 s</small><button id="retryAchievementRarity" class="btn-action-sm" hidden>Retry rarity</button>
+          <strong>Leído desde Steam</strong>
+          <span id="achievementSource"></span><small id="achievementLiveStatus">Actualización automática · cada 10 s</small><button id="retryAchievementRarity" class="btn-action-sm" hidden>Reintentar rareza</button>
         </div>
         <p id="achCompatibilitySummary" class="ach-availability-summary" aria-live="polite"></p>
         <p id="achRarityMessage" class="ach-availability-summary" aria-live="polite" hidden></p>
 
-        <details id="achievementObservedChanges" class="game-requirements" hidden><summary id="achievementObservedSummary">Changes observed</summary><small>Seen while this list is open. Not Steam unlock dates.</small><div id="achievementObservedList"></div></details>
+        <details id="achievementObservedChanges" class="game-requirements" hidden><summary id="achievementObservedSummary">Cambios observados</summary><small>Vistos mientras esta lista está abierta. No son fechas de desbloqueo de Steam.</small><div id="achievementObservedList"></div></details>
         <details id="gameRequirements" class="game-requirements" hidden>
-          <summary>Game integration &amp; activation limits</summary>
+          <summary>Integración del juego y límites de activación</summary>
           <div id="gameRequirementsContent"></div>
         </details>
         <div id="achSetsNav" class="ach-sets-nav" hidden>
-          <button type="button" class="ach-set-btn active" data-set="all" data-i18n="achSetAllBtn">All Achievements</button>
-          <button type="button" class="ach-set-btn set-base set-blue" data-set="base" data-i18n="achSetBaseBtn">Base Game</button>
+          <button type="button" class="ach-set-btn active" data-set="all" data-i18n="achSetAllBtn">Todos los Logros</button>
+          <button type="button" class="ach-set-btn set-base set-blue" data-set="base" data-i18n="achSetBaseBtn">Juego Base (Base Game)</button>
         </div>
         <div class="ach-list" id="achListContainer"></div>
       </div>
@@ -187,16 +187,16 @@
       <div id="achStatsPanel" hidden>
         <div class="sam-stats-toolbar">
           <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
-            <input type="text" id="statsSearchInput" placeholder="Search statistic..." style="max-width:220px; padding:8px 14px; font-size:0.85rem;">
+            <input type="text" id="statsSearchInput" placeholder="Buscar estadística..." style="max-width:220px; padding:8px 14px; font-size:0.85rem;">
             <label style="font-size:0.82rem; display:flex; align-items:center; gap:6px; color:var(--text-muted); cursor:pointer;">
-              <input type="checkbox" id="hideProtectedStats"> Hide protected
+              <input type="checkbox" id="hideProtectedStats"> Ocultar protegidas
             </label>
             <span id="statsCountLabel" style="font-size:0.82rem; color:var(--text-muted);"></span>
           </div>
           <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-            <button id="refreshStatsBtn" type="button" class="btn-action-sm">Refresh stats</button>
-            <button id="resetAllStatsBtn" type="button" class="btn-clear">Reset all stats</button>
-            <button id="saveStatsBtn" type="button" class="btn-main" disabled>Commit stats</button>
+            <button id="refreshStatsBtn" type="button" class="btn-action-sm">Actualizar estadísticas</button>
+            <button id="resetAllStatsBtn" type="button" class="btn-clear">Reiniciar todas las estadísticas</button>
+            <button id="saveStatsBtn" type="button" class="btn-main" disabled>Aplicar estadísticas</button>
           </div>
         </div>
         <div class="ach-list" id="statsListContainer"></div>
@@ -206,49 +206,49 @@
         <div class="sam-tools-grid">
           <section id="restorePointsSection" class="ach-impact-review restore-points-card">
             <div class="restore-head">
-              <div><h3>🕒 Restore points</h3></div>
-              <button id="restorePointCreateBtn" type="button" class="btn-action-sm sam-quick-btn">📌 Save point</button>
+              <div><h3>🕒 Puntos de restauración</h3></div>
+              <button id="restorePointCreateBtn" type="button" class="btn-action-sm sam-quick-btn">📌 Guardar punto</button>
             </div>
-            <p class="pioneer-card-desc">Saved automatically before every change. Restoring is undoable too.</p>
+            <p class="pioneer-card-desc">Se guardan solos antes de cada cambio. Restaurar también se puede deshacer.</p>
             <div id="restorePointsList" class="restore-list"></div>
             <div id="restorePointPreview" class="restore-preview" hidden></div>
           </section>
           <section id="schedModalCard" class="ach-impact-review sched-modal-card" data-mode="auto">
             <div class="sched-modal-head">
-              <h3>⏱️ Schedule this game</h3>
-              <button id="stopTimedBtn" type="button" class="btn-clear sam-quick-btn" hidden>⏹️ Stop</button>
+              <h3>⏱️ Programar este juego</h3>
+              <button id="stopTimedBtn" type="button" class="btn-clear sam-quick-btn" hidden>⏹️ Detener</button>
             </div>
-            <div class="sched-mode" role="group" aria-label="Method">
-              <button type="button" class="sched-mode-btn active" data-sched-mode="auto" aria-pressed="true"><span class="sched-mode-ico">🤖</span><strong>Automatic</strong><small>Realistic pace by difficulty</small></button>
-              <button type="button" class="sched-mode-btn" data-sched-mode="clone" aria-pressed="false"><span class="sched-mode-ico">🧬</span><strong>Copy a player</strong><small>Follow a real completion</small></button>
+            <div class="sched-mode" role="group" aria-label="Método">
+              <button type="button" class="sched-mode-btn active" data-sched-mode="auto" aria-pressed="true"><span class="sched-mode-ico">🤖</span><strong>Automático</strong><small>Ritmo realista según la dificultad</small></button>
+              <button type="button" class="sched-mode-btn" data-sched-mode="clone" aria-pressed="false"><span class="sched-mode-ico">🧬</span><strong>Copiar a un jugador</strong><small>Seguí una partida real</small></button>
             </div>
             <div id="modalCloneFields" class="sched-clone-fields" hidden>
               <div class="pioneer-row">
-                <input type="text" id="copyTimingsSourceInput" placeholder="Profile link or SteamID64" autocomplete="off">
-                <input type="number" id="modalDonorPlaytimeInput" placeholder="Hours (auto)" step="0.5" min="0.5" max="5000" title="Total hours of the player you copy. Detected automatically when left empty.">
+                <input type="text" id="copyTimingsSourceInput" placeholder="Link del perfil o SteamID64" autocomplete="off">
+                <input type="number" id="modalDonorPlaytimeInput" placeholder="Horas (auto)" step="0.5" min="0.5" max="5000" title="Horas totales del jugador que copiás. Se detectan solas si lo dejás vacío.">
               </div>
               <div class="external-hunters-bar">
-                <span class="hunters-bar-label">Find a player:</span>
+                <span class="hunters-bar-label">Buscar un jugador:</span>
                 <a id="modalLinkSteamHuntersUsers" href="https://steamhunters.com/apps/550/users?state=completed" target="_blank" rel="noopener noreferrer" class="hunter-link-pill primary">🎯 SteamHunters ↗</a>
-                <a id="modalLinkSteamHuntersAchs" href="https://steamhunters.com/apps/550/achievements" target="_blank" rel="noopener noreferrer" class="hunter-link-pill">📊 Guide ↗</a>
+                <a id="modalLinkSteamHuntersAchs" href="https://steamhunters.com/apps/550/achievements" target="_blank" rel="noopener noreferrer" class="hunter-link-pill">📊 Guía ↗</a>
                 <a id="modalLinkAstatsGame" href="https://astats.astats.nl/astats/Steam_Game_Info.php?AppID=550" target="_blank" rel="noopener noreferrer" class="hunter-link-pill">🏆 AStats ↗</a>
               </div>
-              <label class="sched-switch" title="Resets what you already unlocked and copies the player's full run."><input type="checkbox" id="modalIncludeUnlockedToggle"><span>Redo already unlocked</span></label>
+              <label class="sched-switch" title="Reinicia lo que ya desbloqueaste y copia la partida completa del jugador."><input type="checkbox" id="modalIncludeUnlockedToggle"><span>Rehacer los ya desbloqueados</span></label>
             </div>
-            <label class="sched-switch" title="Skips Christmas, Halloween, Free Weekend or broken 0.0% achievements."><input type="checkbox" id="modalSkipDateSpecificToggle" checked><span>Skip event achievements</span></label>
-            <label class="sched-field-label sched-cap" for="modalMaxPerDaySelect">Max per day
+            <label class="sched-switch" title="Omite logros de Navidad, Halloween, Fin de Semana Gratis o rotos (0.0%)."><input type="checkbox" id="modalSkipDateSpecificToggle" checked><span>Omitir logros de evento</span></label>
+            <label class="sched-field-label sched-cap" for="modalMaxPerDaySelect">Máximo por día
               <select id="modalMaxPerDaySelect">
-                <option value="0" selected>No limit</option>
-                <option value="1">1 per day</option>
-                <option value="2">2 per day</option>
-                <option value="3">3 per day</option>
-                <option value="5">5 per day</option>
+                <option value="0" selected>Sin límite</option>
+                <option value="1">1 por día</option>
+                <option value="2">2 por día</option>
+                <option value="3">3 por día</option>
+                <option value="5">5 por día</option>
               </select>
             </label>
             <div class="sched-actions">
-              <button id="startPlatinumBtn" type="button" class="btn-main">Schedule</button>
-              <button id="copyTimingsBtn" type="button" class="btn-main" hidden>Copy &amp; schedule</button>
-              <button id="btnPreviewDonorModal" type="button" class="btn-action-sm">Preview</button>
+              <button id="startPlatinumBtn" type="button" class="btn-main">Programar</button>
+              <button id="copyTimingsBtn" type="button" class="btn-main" hidden>Copiar y programar</button>
+              <button id="btnPreviewDonorModal" type="button" class="btn-action-sm">Vista previa</button>
             </div>
             <p id="timedStatusText" class="sched-feedback" role="status"></p>
             <div id="modalSchedulePreviewBox" class="sched-preview-box"></div>
@@ -260,40 +260,40 @@
               <button id="platinumPaceFastBtn" type="button" class="platinum-pace-btn" data-pace="fast"></button>
               <button id="platinumPaceHumanBtn" type="button" class="platinum-pace-btn" data-pace="realistic_human"></button>
               <button id="platinumPaceMonthsBtn" type="button" class="platinum-pace-btn" data-pace="ultra_long_months"></button>
-              <select id="timedActionSelect"><option value="unlock_all" selected>Unlock all</option></select>
-              <select id="timedMaxItemsSelect"><option value="0" selected>All</option></select>
+              <select id="timedActionSelect"><option value="unlock_all" selected>Desbloquear todo</option></select>
+              <select id="timedMaxItemsSelect"><option value="0" selected>Todos</option></select>
               <input type="number" id="timedAmountInput" value="30">
-              <select id="timedUnitsSelect"><option value="minutes" selected>Minutes</option></select>
-              <select id="timedSpacingSelect"><option value="platinum" selected>Platinum</option></select>
-              <select id="timedOrderSelect"><option value="progression" selected>Progression</option></select>
+              <select id="timedUnitsSelect"><option value="minutes" selected>Minutos</option></select>
+              <select id="timedSpacingSelect"><option value="platinum" selected>Platino</option></select>
+              <select id="timedOrderSelect"><option value="progression" selected>Progresión</option></select>
               <button id="startTimedBtn" type="button"></button>
             </div>
           </section>
           <details class="ach-advanced-drawer" style="margin-top:12px;">
-            <summary class="btn-action-sm" style="cursor:pointer; list-style:none; width:fit-content;">🛠️ More tools</summary>
+            <summary class="btn-action-sm" style="cursor:pointer; list-style:none; width:fit-content;">🛠️ Más herramientas</summary>
             <div style="margin-top:10px; display:flex; flex-direction:column; gap:12px;">
               <section class="ach-impact-review">
-                <h3>Import / Export JSON</h3>
+                <h3>Importar / Exportar JSON</h3>
                 <div style="display:flex; gap:10px; margin-bottom:10px; flex-wrap:wrap;">
-                  <button id="exportJsonBtn" type="button" class="btn-action-sm">Download JSON export</button>
-                  <button id="copyJsonBtn" type="button" class="btn-action-sm">Copy JSON to clipboard</button>
+                  <button id="exportJsonBtn" type="button" class="btn-action-sm">Descargar exportación JSON</button>
+                  <button id="copyJsonBtn" type="button" class="btn-action-sm">Copiar JSON al portapapeles</button>
                 </div>
                 <textarea id="importJsonInput" rows="3" placeholder='{"achievements":[{"apiname":"...","unlocked":true}]}' style="width:100%; margin-bottom:8px; font-family:monospace; font-size:0.8rem;"></textarea>
-                <button id="importJsonBtn" type="button" class="btn-main">Import &amp; apply JSON</button>
+                <button id="importJsonBtn" type="button" class="btn-main">Importar y aplicar JSON</button>
               </section>
 
               <section id="unownedAchPathwaysSection" class="ach-impact-review">
-                <h3 data-i18n="unownedSectionTitle">Unowned Game Achievements &amp; REA Pathways</h3>
-                <p style="font-size:0.82rem; color:var(--text-muted); margin-bottom:8px;" data-i18n="unownedSectionDesc">Export local schema configuration or claim free on-demand licenses.</p>
+                <h3 data-i18n="unownedSectionTitle">Logros de Juegos No Poseídos y Vías REA</h3>
+                <p style="font-size:0.82rem; color:var(--text-muted); margin-bottom:8px;" data-i18n="unownedSectionDesc">Valve valida la licencia en CMsgClientStoreUserStats2. Usa estas 4 vías REA verificadas: Préstamo Familiar (Steam Families), Licencia Temporal Free On-Demand, AppID 480 (Spacewar) o exportar configuración para OpenSteamTool.</p>
                 <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-                  <button id="btnExportOpenSteamTool" type="button" class="btn-purple" data-i18n="exportOpenSteamToolBtn">📦 Export Configuration for OpenSteamTool</button>
-                  <button id="btnClaimCurrentGameFree" type="button" class="btn-action-sm" data-i18n="claimCurrentGameFreeBtn">🆓 Claim Free On-Demand License</button>
-                  <button id="btnOpenSpacewar480" type="button" class="btn-action-sm" data-i18n="openSpacewar480Btn">🛸 Open AppID 480 (Spacewar)</button>
+                  <button id="btnExportOpenSteamTool" type="button" class="btn-purple" data-i18n="exportOpenSteamToolBtn">📦 Exportar Configuración para OpenSteamTool</button>
+                  <button id="btnClaimCurrentGameFree" type="button" class="btn-action-sm" data-i18n="claimCurrentGameFreeBtn">🆓 Reclamar Licencia Temporal (Free On-Demand)</button>
+                  <button id="btnOpenSpacewar480" type="button" class="btn-action-sm" data-i18n="openSpacewar480Btn">🛸 Abrir AppID 480 (Spacewar)</button>
                 </div>
               </section>
 
               <section class="ach-impact-review">
-                <h3>Advanced Activity &amp; Burst Review</h3>
+                <h3>Revisión avanzada de actividad y ráfagas</h3>
                 <div id="analyticsSummaryBox" style="font-size:0.84rem; color:var(--text-muted);"></div>
               </section>
             </div>
@@ -303,9 +303,9 @@
 
     </div>
   </div>
-  <nav class="utility-bar corner-toolbar apple-menubar" aria-label="Global utilities">
+  <nav class="utility-bar corner-toolbar apple-menubar" aria-label="Utilidades globales">
     <div class="apple-menubar-left">
-      <a href="#sessionOverviewPanel" class="apple-menu-brand" title="SteamFarmer · Control Room">
+      <a href="#sessionOverviewPanel" class="apple-menu-brand" title="SteamFarmer · Sala de control">
         <img src="/logo.svg" alt="SteamFarmer Logo" class="brand-logo-nav" width="22" height="22">
         <strong>SteamFarmer</strong>
       </a>
@@ -317,26 +317,22 @@
       </div>
     </div>
     <div class="apple-menubar-right">
-      <select id="langSelect" aria-label="Language selector" class="acc-pill lang-select">
-        <option value="es">ES · Español</option>
-        <option value="en">EN · English</option>
-      </select>
-      <button id="btnOledTheme" type="button" class="acc-pill" title="Toggle Midnight / OLED Pure Black theme" hidden>OLED: OFF</button>
+      <button id="btnOledTheme" type="button" class="acc-pill" title="Alternar tema Medianoche / Negro OLED" hidden>OLED: OFF</button>
       <button id="browserLogoutNavBtn" type="button" class="acc-pill" title="Cerrar sesión en este navegador (el bot sigue activo en la nube)" hidden>🔒 Salir</button>
-      <button id="btnStreamerMode" type="button" class="acc-pill" title="Hide SteamID and account names on screen" hidden>Streamer Mode: OFF</button>
-      <span id="localBridgeBadge" class="acc-pill local-bridge-badge offline" hidden>⚪ Local Bridge: Offline</span>
+      <button id="btnStreamerMode" type="button" class="acc-pill" title="Ocultar SteamID y nombres de cuenta en pantalla" hidden>Modo streamer: OFF</button>
+      <span id="localBridgeBadge" class="acc-pill local-bridge-badge offline" hidden>⚪ Local Bridge: desconectado</span>
     </div>
   </nav>
 
   <div class="container">
     <!-- Showcase cinematográfico de la biblioteca -->
-    <section id="heroCarouselSection" class="hero-carousel-section" aria-roledescription="carousel" aria-label="Featured games">
+    <section id="heroCarouselSection" class="hero-carousel-section" aria-roledescription="carousel" aria-label="Juegos destacados">
       <div class="hero-carousel-viewport" id="heroCarouselViewport">
         <div id="heroCarouselTrack" class="hero-carousel-track"></div>
-        <button id="heroCarouselPrev" type="button" class="hero-carousel-nav prev" aria-label="Previous">‹</button>
-        <button id="heroCarouselNext" type="button" class="hero-carousel-nav next" aria-label="Next">›</button>
-        <button id="heroCarouselSound" type="button" class="hero-carousel-tool sound" aria-label="Sound" aria-pressed="false">Sound</button>
-        <button id="heroCarouselPause" type="button" class="hero-carousel-tool pause" aria-label="Pause slideshow" aria-pressed="false">Pause slideshow</button>
+        <button id="heroCarouselPrev" type="button" class="hero-carousel-nav prev" aria-label="Anterior">‹</button>
+        <button id="heroCarouselNext" type="button" class="hero-carousel-nav next" aria-label="Siguiente">›</button>
+        <button id="heroCarouselSound" type="button" class="hero-carousel-tool sound" aria-label="Sonido" aria-pressed="false">Sonido</button>
+        <button id="heroCarouselPause" type="button" class="hero-carousel-tool pause" aria-label="Pausar presentación" aria-pressed="false">Pausar presentación</button>
         <div class="hero-carousel-progress" aria-hidden="true"><span id="heroCarouselProgressFill"></span></div>
         <div id="heroCarouselDots" class="hero-carousel-dots"></div>
       </div>
@@ -344,10 +340,10 @@
 
     <div id="accountsBarSection" class="accounts-bar">
       <div class="accounts-bar-left">
-        <span class="accounts-bar-label" data-i18n="activeProfileLabel">Your account:</span>
+        <span class="accounts-bar-label" data-i18n="activeProfileLabel">Tu cuenta:</span>
         <div class="accounts-list" id="accountsTabsContainer" hidden></div>
-        <span id="accountLiveBadge" class="acc-live-badge standby">⚪ Standby</span>
-        <button id="copySteamIdBtn" type="button" class="acc-pill steamid-copy-pill" title="Click to copy SteamID64" hidden>
+        <span id="accountLiveBadge" class="acc-live-badge standby">⚪ En espera</span>
+        <button id="copySteamIdBtn" type="button" class="acc-pill steamid-copy-pill" title="Clic para copiar el SteamID64" hidden>
           <span id="activeSteamIdText">SteamID64</span>
           <span class="copy-icon" aria-hidden="true">⧉</span>
         </button>
@@ -355,19 +351,19 @@
           <span class="loyalty-gem-icon" aria-hidden="true">💎</span>
           <span id="loyaltyPointsText">0 pts</span>
           <span style="opacity:0.4;">·</span>
-          <span id="loyaltyCardsText">0 cards</span>
+          <span id="loyaltyCardsText">0 cromos</span>
         </button>
       </div>
       <div class="accounts-bar-right">
         <details class="control-menu" id="accountMenu">
-          <summary data-i18n="accountOptionsLabel">Account options</summary>
+          <summary data-i18n="accountOptionsLabel">Opciones de cuenta</summary>
           <div class="control-menu-content">
-            <button class="acc-pill" data-event-16="" data-i18n="refreshSessionBtn">Refresh Steam session</button>
-            <button class="acc-pill" id="collisionBypassBtn" type="button" data-i18n="collisionBypassOffBtn">🛡️ Farmeo Sin Pausas</button>
+            <button class="acc-pill" data-event-16="" data-i18n="refreshSessionBtn">Renovar sesión de Steam</button>
+            <button class="acc-pill" id="collisionBypassBtn" type="button" data-i18n="collisionBypassOffBtn">🎮 Auto-Pausa al Jugar en PC: Activada</button>
             <button class="acc-pill" id="stealthPrivacyBtn" type="button" data-i18n="stealthFarmingOffBtn" hidden>👻 Modo Oculto: Desactivado</button>
-            <button class="acc-pill" data-event-17="" data-i18n="signOutSteamBtn" hidden>Sign out of Steam</button>
-            <button class="acc-pill" style="color:var(--danger);" data-event-18="" data-i18n="deleteProfileBtn" hidden>Delete profile</button>
-            <small id="managedAccountNote" data-i18n="managedAccountNote" hidden>The main account is managed by the server; signing out and deleting it here are unavailable.</small>
+            <button class="acc-pill" data-event-17="" data-i18n="signOutSteamBtn" hidden>Cerrar sesión de Steam</button>
+            <button class="acc-pill" style="color:var(--danger);" data-event-18="" data-i18n="deleteProfileBtn" hidden>Eliminar perfil</button>
+            <small id="managedAccountNote" data-i18n="managedAccountNote" hidden>La cuenta principal es administrada por el servidor; cerrar sesión o eliminarla desde aquí no está disponible.</small>
           </div>
         </details>
       </div>
@@ -379,11 +375,13 @@
           <span class="eyebrow">CENTRO DE SALUD</span>
           <h3>🩺 Salud de la cuenta <span class="cards-disclosure" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none"><path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></h3>
         </div>
-        <span id="healthSummary" class="health-badge" data-level="info">Revisando…</span>
+        <span class="health-summary-actions">
+          <span id="healthSummary" class="health-badge" data-level="info">Revisando…</span>
+          <button id="healthRefreshBtn" type="button" class="btn-action-sm sam-quick-btn">Revisar</button>
+        </span>
       </summary>
       <div id="healthChecks" class="health-checks" aria-live="polite"></div>
       <div id="pushControls" class="push-controls"></div>
-      <div class="sam-row-actions"><button id="healthRefreshBtn" type="button" class="btn-action-sm sam-quick-btn">Revisar ahora</button></div>
     </details>
 
     <header>
@@ -392,59 +390,59 @@
           <img src="/logo.svg" alt="SteamFarmer" class="brand-logo-main" width="54" height="54">
         </div>
         <div class="brand-copy">
-          <span class="eyebrow">YOUR STEAM CONTROL ROOM</span><h1>SteamFarmer<span class="brand-dot">.</span></h1>
-          <p id="userLabel">Connecting account...</p><p id="connectionDetails" style="font-size:.8rem;color:var(--text-muted);overflow-wrap:anywhere"></p>
+          <span class="eyebrow">TU SALA DE CONTROL DE STEAM</span><h1>SteamFarmer<span class="brand-dot">.</span></h1>
+          <p id="userLabel">Conectando cuenta...</p><p id="connectionDetails" style="font-size:.8rem;color:var(--text-muted);overflow-wrap:anywhere"></p>
         </div>
       </div>
       <div class="header-actions">
-        <button class="btn-main" id="headerGuestConnectBtn" type="button" data-i18n="landingConnectBtn" hidden>Connect Steam</button>
-        <button class="btn-main session-play" id="playBtn" data-event-24="">Resume / Play Now</button>
-        <button class="btn-purple" id="cardsBtn" data-event-19="">Cards: OFF</button>
-        <button class="btn-action-sm" id="personaBtn" data-event-21="">Mode: Online</button>
-        <button class="btn-action-sm" data-event-23="">Lock panel</button>
-        <div class="badge-status" id="badgeStatus"><span class="dot"></span> <span id="statusText">Active</span></div>
+        <button class="btn-main" id="headerGuestConnectBtn" type="button" data-i18n="landingConnectBtn" hidden>Conectar Steam</button>
+        <button class="btn-main session-play" id="playBtn" data-event-24="">Reanudar / Jugar ahora</button>
+        <button class="btn-purple" id="cardsBtn" data-event-19="">Cromos: OFF</button>
+        <button class="btn-action-sm" id="personaBtn" data-event-21="">Modo: En línea</button>
+        <button class="btn-action-sm" data-event-23="">Bloquear panel</button>
+        <div class="badge-status" id="badgeStatus"><span class="dot"></span> <span id="statusText">Activo</span></div>
       </div>
     </header>
 
-    <details id="securitySettings" class="advanced-settings security-settings" hidden><summary>Security</summary>
-      <section class="ach-impact-review" id="securityPanel"><h3>Security</h3><p id="securitySummary">Passkeys, authenticator codes and recovery codes protect this dashboard.</p><div id="passkeyList" class="passkey-list"></div><div class="auth-security-actions"><input type="text" id="passkeyNameInput" maxlength="64" placeholder="Device name, e.g. Mi PC"><button class="btn-main" id="addPasskeyBtn" type="button">Add Passkey</button><button class="btn-action-sm" id="regenRecoveryBtn" type="button">Regenerate recovery codes</button><button class="btn-clear" id="revokeSessionsBtn" type="button">Close every session</button></div><ol id="freshRecoveryCodes" class="auth-recovery-list" hidden></ol></section>
+    <details id="securitySettings" class="advanced-settings security-settings" hidden><summary>Seguridad</summary>
+      <section class="ach-impact-review" id="securityPanel"><h3>Seguridad</h3><p id="securitySummary">Las Passkeys, los códigos del autenticador y los de recuperación protegen este panel.</p><div id="passkeyList" class="passkey-list"></div><div class="auth-security-actions"><input type="text" id="passkeyNameInput" maxlength="64" placeholder="Nombre del dispositivo, p. ej. Mi PC"><button class="btn-main" id="addPasskeyBtn" type="button">Agregar Passkey</button><button class="btn-action-sm" id="regenRecoveryBtn" type="button">Regenerar códigos de recuperación</button><button class="btn-clear" id="revokeSessionsBtn" type="button">Cerrar todas las sesiones</button></div><ol id="freshRecoveryCodes" class="auth-recovery-list" hidden></ol></section>
     </details>
 
-    <section id="sessionOverviewPanel" class="dashboard-panel" aria-label="Session overview">
-      <div class="section-heading"><div><span class="eyebrow" data-i18n="liveActivityEyebrow">LIVE ACTIVITY</span><h2 data-i18n="sessionOverviewTitle">Session overview</h2></div></div>
+    <section id="sessionOverviewPanel" class="dashboard-panel" aria-label="Resumen de la sesión">
+      <div class="section-heading"><div><span class="eyebrow" data-i18n="liveActivityEyebrow">ACTIVIDAD EN VIVO</span><h2 data-i18n="sessionOverviewTitle">Resumen de sesión</h2></div></div>
       <div class="stats-row">
         <div class="stat-item kpi-card kpi-time">
           <div class="kpi-card-top">
-            <label data-i18n="sessionTimeLabel">Session time</label>
+            <label data-i18n="sessionTimeLabel">Tiempo de sesión</label>
             <span class="kpi-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></span>
           </div>
           <value id="timerVal" class="kpi-mono">00h 00m 00s</value>
         </div>
         <div class="stat-item kpi-card kpi-hours">
           <div class="kpi-card-top">
-            <label data-i18n="estimatedHoursLabel">Estimated hours · Unverified</label>
+            <label data-i18n="estimatedHoursLabel">Horas estimadas</label>
             <span class="kpi-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg></span>
           </div>
           <value id="hoursVal">0.0 h</value>
         </div>
         <div class="stat-item kpi-card kpi-games">
           <div class="kpi-card-top">
-            <label data-i18n="parallelGamesLabel">Parallel games</label>
+            <label data-i18n="parallelGamesLabel">Juegos paralelos</label>
             <span class="kpi-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg></span>
           </div>
           <value id="gamesCountVal">0 / 32</value>
         </div>
         <div class="stat-item kpi-card kpi-sync">
           <div class="kpi-card-top">
-            <label data-i18n="achVerificationLabel">Achievement verification</label>
+            <label data-i18n="achVerificationLabel">Estado</label>
             <span class="kpi-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg></span>
           </div>
-          <value id="achQueueVal">Live Steam data</value>
+          <value id="achQueueVal">Datos de Steam en vivo</value>
         </div>
       </div>
       <div class="capacity-meter-box">
         <div class="capacity-header">
-          <span data-i18n="gameSlotsMaxLabel">Game slots · Maximum 32</span>
+          <span data-i18n="gameSlotsMaxLabel">Ranuras de juego · Máximo 32</span>
           <span id="capacityPercent">0%</span>
         </div>
         <div class="progress-bar-bg">
@@ -453,15 +451,15 @@
       </div>
     </section>
 
-    <section id="gameControlsSection" class="controls" aria-label="Game controls">
-      <div class="section-heading"><div><span class="eyebrow" data-i18n="makeItYoursEyebrow">MAKE IT YOURS</span><h2 data-i18n="gameControlsTitle">Game controls</h2></div></div>
+    <section id="gameControlsSection" class="controls" aria-label="Controles de juegos">
+      <div class="section-heading"><div><span class="eyebrow" data-i18n="makeItYoursEyebrow">PERSONALIZA TU SESIÓN</span><h2 data-i18n="gameControlsTitle">Controles de juegos</h2></div></div>
       <div class="input-row">
         <div class="search-box-wrapper">
           <svg class="search-input-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
           <input type="text" id="searchInput" placeholder="Buscar juego o exclusivo (ej. id753, 753, steam, id7, id92, gordon, 730)..." autocomplete="off">
           <div class="search-results" id="searchResults"></div>
         </div>
-        <details class="control-menu"><summary>List options</summary><div class="control-menu-content"><button id="loadOwnedGamesBtn" type="button" class="btn-main">Load my Steam games</button><button id="claimFree32PackBtn" type="button" class="btn-purple" data-i18n="claimFree32PackBtn">🎁 Claim 32 Free Games Pack</button><button id="bulkUnlockAllGamesBtn" type="button" class="btn-action-sm">Unlock all in listed games</button><button id="bulkLockAllGamesBtn" type="button" class="btn-action-sm">Lock all in listed games</button><button class="btn-clear" data-event-25="">Clear All Games</button></div></details>
+        <details class="control-menu"><summary>Opciones de la lista</summary><div class="control-menu-content"><button id="loadOwnedGamesBtn" type="button" class="btn-main">Cargar mis juegos de Steam</button><button id="claimFree32PackBtn" type="button" class="btn-purple" data-i18n="claimFree32PackBtn">🎁 Reclamar Pack de 32 Juegos Gratis</button><button id="bulkUnlockAllGamesBtn" type="button" class="btn-action-sm">Desbloquear todo en los juegos listados</button><button id="bulkLockAllGamesBtn" type="button" class="btn-action-sm">Bloquear todo en los juegos listados</button><button class="btn-clear" data-event-25="">Quitar todos los juegos</button></div></details>
       </div>
       <div class="relic-quick-chips-bar" aria-label="Exclusivos de Valve rápidos">
         <span class="relic-chips-label">✨ Exclusivos Valve (1 clic):</span>
@@ -476,98 +474,124 @@
         <button type="button" id="btnAddAllValveRelicsQuick" class="relic-quick-chip highlight">🔥 + Agregar Pack 16 Exclusivos</button>
       </div>
 
-      <details class="quick-presets"><summary>Quick presets</summary><div class="presets-row" id="presetsContainer">
-        <span style="font-size:0.8rem; font-weight:800; color:var(--text-muted); text-transform:uppercase;">Quick Presets:</span>
+      <details class="quick-presets"><summary>Ajustes rápidos</summary><div class="presets-row" id="presetsContainer">
+        <span style="font-size:0.8rem; font-weight:800; color:var(--text-muted); text-transform:uppercase;">Ajustes rápidos:</span>
       </div></details>
 
-      <details class="advanced-settings"><summary>Advanced settings <span>Status, notifications &amp; schedules</span></summary>
-        <section class="ach-impact-review"><h3>Free licenses & daily points</h3><div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:8px;"><button class="btn-action-sm" data-event-20="">Claim supported free games</button><button class="btn-main" id="runDiscoveryQueueBtn" type="button" data-i18n="exploreQueueBtn" hidden>Explore Discovery Queue (3x)</button><button class="btn-action-sm" id="claimDailyPointsBtn" type="button" data-i18n="claimDailyPointsBtn">Claim Daily Points</button><label style="display:none;"><input type="checkbox" id="autoDiscoveryQueueToggle"> Daily Auto-Queue</label></div><p id="discoveryQueueStatus">Claim free licenses or daily rewards.</p></section>
-        <section class="ach-impact-review"><h3>Server resources</h3><p id="resourceUsage">Checking server memory…</p><small>Server process memory, not your browser's.</small></section>
-        <section class="ach-impact-review"><h3>Change history</h3><p id="historyStorage">Checking history storage…</p><button id="historyRefresh" class="btn-action-sm">Refresh history</button><div id="historyList"></div><small>Last 100 recorded attempts.</small></section>
+      <details class="advanced-settings"><summary>Ajustes avanzados <span>Estado, notificaciones y horarios</span></summary>
+        <section class="ach-impact-review"><h3>Licencias gratis y puntos diarios</h3><div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:8px;"><button class="btn-action-sm" data-event-20="">Reclamar juegos gratis compatibles</button><button class="btn-main" id="runDiscoveryQueueBtn" type="button" data-i18n="exploreQueueBtn" hidden>Explorar cola de descubrimiento</button><button class="btn-action-sm" id="claimDailyPointsBtn" type="button" data-i18n="claimDailyPointsBtn">Reclamar Puntos Diarios</button><label style="display:none;"><input type="checkbox" id="autoDiscoveryQueueToggle"> Cola diaria automática</label></div><p id="discoveryQueueStatus">Reclamá licencias gratis o recompensas diarias.</p></section>
+        <section class="ach-impact-review"><h3>Recursos del servidor</h3><p id="resourceUsage">Revisando memoria del servidor…</p><small>Memoria del proceso del servidor, no la de tu navegador.</small></section>
+        <section class="ach-impact-review"><h3>Historial de cambios</h3><p id="historyStorage">Revisando el almacenamiento del historial…</p><button id="historyRefresh" class="btn-action-sm">Actualizar historial</button><div id="historyList"></div><small>Últimos 100 intentos registrados.</small></section>
         <div class="tools-grid">
           <div class="tool-box">
-            <span style="font-size:0.85rem; font-weight:700; color:var(--text-muted); white-space:nowrap;">Custom Status:</span>
-            <input type="text" id="customStatusInput" placeholder="e.g. AFK 24/7">
-            <button class="btn-main" style="padding:10px 18px; font-size:0.85rem;" data-event-26="">Save</button>
+            <span style="font-size:0.85rem; font-weight:700; color:var(--text-muted); white-space:nowrap;">Estado personalizado:</span>
+            <input type="text" id="customStatusInput" placeholder="ej. AFK 24/7">
+            <button class="btn-main" style="padding:10px 18px; font-size:0.85rem;" data-event-26="">Guardar</button>
           </div>
           <div class="tool-box">
-            <span style="font-size:0.85rem; font-weight:700; color:var(--text-muted); white-space:nowrap;">Discord Webhook:</span>
+            <span style="font-size:0.85rem; font-weight:700; color:var(--text-muted); white-space:nowrap;">Webhook de Discord:</span>
             <input type="text" id="webhookInput" placeholder="https://discord.com/api/webhooks/...">
-            <button class="btn-main" style="padding:10px 18px; font-size:0.85rem;" data-event-27="">Save &amp; test</button>
+            <button class="btn-main" style="padding:10px 18px; font-size:0.85rem;" data-event-27="">Guardar y probar</button>
           </div>
         </div>
         <div class="tools-grid">
           <div class="tool-box" style="justify-content:space-between;">
-            <span style="font-size:0.85rem; font-weight:700; color:var(--text-muted);">Sleep schedule:</span>
+            <span style="font-size:0.85rem; font-weight:700; color:var(--text-muted);">Horario de descanso:</span>
             <label style="font-size:0.85rem; display:flex; align-items:center; gap:6px;">
-              <input type="checkbox" id="sleepEnabled"> Active
+              <input type="checkbox" id="sleepEnabled"> Activo
             </label>
-            <input type="number" id="sleepStart" placeholder="From (03)" style="width:85px;" min="0" max="23">
-            <input type="number" id="sleepEnd" placeholder="To (08)" style="width:85px;" min="0" max="23">
-            <input id="timezoneInput" placeholder="America/Montevideo" aria-label="Time zone"><button class="btn-main" style="padding:10px 18px; font-size:0.85rem;" data-event-28="">Save</button>
+            <input type="number" id="sleepStart" placeholder="Desde (03)" style="width:85px;" min="0" max="23">
+            <input type="number" id="sleepEnd" placeholder="Hasta (08)" style="width:85px;" min="0" max="23">
+            <input id="timezoneInput" placeholder="America/Montevideo" aria-label="Zona horaria"><button class="btn-main" style="padding:10px 18px; font-size:0.85rem;" data-event-28="">Guardar</button>
           </div>
           <div class="tool-box" style="color:var(--text-muted); font-size:0.85rem;">
-            <span><strong>Steam chat:</strong> Only authorized SteamID64s can use !status, !pause and !resume. <button class="btn-action-sm" data-event-29="">Manage allowed IDs</button></span>
+            <span><strong>Chat de Steam:</strong> Solo los SteamID64 autorizados pueden usar !status, !pause y !resume. <button class="btn-action-sm" data-event-29="">Administrar IDs permitidos</button></span>
           </div>
         </div>
       </details>
 
     </section>
 
-    <section id="personalConnectSection" class="personal-connect" aria-label="Connect your Steam account" hidden>
+    <section id="personalConnectSection" class="personal-connect" aria-label="Conectá tu cuenta de Steam" hidden>
       <div class="personal-connect-card">
-        <span class="eyebrow">YOUR STEAM ACCOUNT</span>
-        <h2>Connect your Steam account</h2>
-        <p>Use a QR code from the Steam app or your Steam login and Steam Guard. This panel keeps one personal account.</p>
-        <button id="btnPersonalConnect" type="button" class="btn-main" data-i18n="landingConnectBtn">Connect Steam</button>
+        <span class="eyebrow">TU CUENTA DE STEAM</span>
+        <h2>Conectá tu cuenta de Steam</h2>
+        <p>Usá un código QR de la app de Steam o tu usuario y Steam Guard. Este panel guarda una sola cuenta personal.</p>
+        <button id="btnPersonalConnect" type="button" class="btn-main" data-i18n="landingConnectBtn">Conectar Steam</button>
       </div>
     </section>
 
-    <section id="librarySection" class="library-section" aria-label="Game library"><div class="section-heading"><div><span id="libraryEyebrow" class="eyebrow" data-i18n="libraryEyebrowAuth">YOUR COLLECTION</span><h2 data-i18n="libraryTitle">Game library</h2></div><div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;"><span id="libraryModeNote" class="section-note">Open a game to verify its achievements</span><div class="view-selector" role="group" aria-label="Library view mode"><button id="btnViewGrid" type="button" class="btn-action-sm view-btn active" title="Wide grid view">⊞ Grid</button><button id="btnViewList" type="button" class="btn-action-sm view-btn" title="Compact list view">☰ Compact List</button></div></div></div><div id="demoBannerContainer"></div><div class="grid" id="gamesGrid"></div></section>
-    <section id="automationSuiteSection" class="controls automation-suite-section" aria-label="Automation and tools">
-      <details id="cardsPanel" class="cards-panel" aria-label="Automatic card farming" hidden>
-        <summary class="cards-panel-heading"><div><span class="eyebrow">AUTOMATIC CARD FARMING · ASF 2H RULE</span><h3>Card drops <span class="cards-disclosure" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none"><path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></h3></div><span id="cardsSummary" class="cards-summary"></span></summary>
-        <p id="cardsStatus" class="cards-panel-status" aria-live="polite"></p>
-        <div id="cardsList" class="cards-list"></div>
-        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; align-items:center;">
-          <button id="rescanCardsBtn" type="button" class="btn-action-sm">🔄 Re-escanear insignias</button>
-          <button id="loadInventoryCardsBtn" type="button" class="btn-action-sm" data-i18n="checkMarketableCardsBtn">Check Marketable Cards</button>
-          <button id="quickSellCardsBtn" type="button" class="btn-main" data-i18n="quickSellBtn">Quick-Sell Cards on Market</button>
-          <input id="marketIdentitySecretInput" type="password" placeholder="Optional: Steam Guard identity_secret (2FA auto-confirm)" style="flex:1; min-width:220px; padding:8px 12px; font-size:0.8rem;">
+    <section id="librarySection" class="library-section" aria-label="Biblioteca de juegos"><div class="section-heading"><div><span id="libraryEyebrow" class="eyebrow" data-i18n="libraryEyebrowAuth">TU COLECCIÓN</span><h2 data-i18n="libraryTitle">Biblioteca de juegos</h2></div><div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;"><span id="libraryModeNote" class="section-note">Abrí un juego para verificar sus logros</span><div class="view-selector" role="group" aria-label="Modo de vista de la biblioteca"><button id="btnViewGrid" type="button" class="btn-action-sm view-btn active" title="Vista en cuadrícula">⊞ Cuadrícula</button><button id="btnViewList" type="button" class="btn-action-sm view-btn" title="Vista en lista compacta">☰ Lista compacta</button></div></div></div><div id="demoBannerContainer"></div><div class="grid" id="gamesGrid"></div></section>
+    <section id="automationSuiteSection" class="controls automation-suite-section" aria-label="Automatización y herramientas">
+      <details id="cardsPanel" class="cards-panel" aria-label="Farmeo automático de cromos" hidden>
+        <summary class="cards-panel-heading"><div><span class="eyebrow">FARMEO AUTOMÁTICO DE CROMOS · REGLA ASF 2 H</span><h3>Drops de cromos <span class="cards-disclosure" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none"><path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></h3></div><span id="cardsSummary" class="cards-summary"></span></summary>
+        <div class="cards-section">
+          <div class="cards-section-head">
+            <div>
+              <span class="eyebrow">ESCANEO DE INSIGNIAS</span>
+              <h4>Cromos pendientes</h4>
+            </div>
+            <button id="rescanCardsBtn" type="button" class="btn-action-sm">Reescanear insignias</button>
+          </div>
+          <p id="cardsStatus" class="cards-panel-status" aria-live="polite"></p>
+          <div id="cardsList" class="cards-list"></div>
+          <small id="cardsUpdated" class="cards-footnote"></small>
+          <small class="cards-footnote">Los juegos con menos de 2 h farmean en paralelo; el resto, de a uno.</small>
         </div>
-        <p id="marketEarningsEstimate" class="cards-panel-status market-net-estimator-banner" data-i18n="marketEstimateDefault">Estimated net wallet payout: check inventory to calculate (-5% Valve fee &amp; -10% developer fee).</p>
-        <div id="marketCardsList" class="cards-list" style="margin-top:8px;"></div>
-        <details id="badgeCrafterSection" class="badge-crafter-panel">
+        <div class="cards-section">
+          <div class="cards-section-head">
+            <div>
+              <span class="eyebrow">INVENTARIO Y MERCADO</span>
+              <h4>Cromos vendibles</h4>
+            </div>
+            <div class="cards-section-actions">
+              <button id="loadInventoryCardsBtn" type="button" class="btn-action-sm" data-i18n="checkMarketableCardsBtn">Revisar cromos vendibles</button>
+              <button id="quickSellCardsBtn" type="button" class="btn-main" data-i18n="quickSellBtn" disabled>Vender cromos listados</button>
+            </div>
+          </div>
+          <p id="marketInventoryHint" class="cards-panel-status">Revisá el inventario para ver los cromos que se pueden vender y la ganancia neta estimada.</p>
+          <p id="marketEarningsEstimate" class="cards-panel-status market-net-estimator-banner" hidden></p>
+          <div id="marketCardsList" class="cards-list"></div>
+          <details class="cards-advanced">
+            <summary>Confirmación automática de Steam Guard</summary>
+            <p class="cards-panel-status">Si no cargás el secreto, las publicaciones quedan pendientes y las confirmás en la app de Steam. El secreto no se muestra de nuevo.</p>
+            <label class="sched-field-label" for="marketIdentitySecretInput">identity_secret (opcional)</label>
+            <input id="marketIdentitySecretInput" type="password" autocomplete="off" placeholder="Pegá el identity_secret solo si querés autoconfirmar">
+          </details>
+        </div>
+        <details id="badgeCrafterSection" class="badge-crafter-panel cards-section">
           <summary class="cards-panel-heading">
             <div>
-              <span class="eyebrow">AUTO BADGE CRAFTER</span>
-              <h3>Craft Badges <span class="cards-disclosure" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none"><path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></h3>
+              <span class="eyebrow">FABRICACIÓN DE INSIGNIAS</span>
+              <h3>Fabricar insignias <span class="cards-disclosure" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none"><path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></h3>
             </div>
-            <span id="craftableBadgesCount" class="cards-summary">0 ready</span>
+            <span id="craftableBadgesCount" class="cards-summary">0 listas</span>
           </summary>
-          <div id="craftableBadgesList" class="craftable-list" style="display:flex; gap:6px; flex-wrap:wrap; width:100%; margin-top:8px;"></div>
-          <div style="display:flex; gap:8px; align-items:center; margin-top:10px; flex-wrap:wrap;">
-            <input id="craftBadgeAppIdInput" type="number" placeholder="AppID" style="width:120px;">
-            <button id="craftBadgeBtn" type="button" class="btn-purple" data-i18n="craftBadgeBtn">Craft Badge (5/5 sets)</button>
-          </div>
+          <p id="craftableBadgesHint" class="cards-panel-status">El escaneo de insignias marca los sets 5/5 listos para fabricar.</p>
+          <div id="craftableBadgesList" class="craftable-list"></div>
+          <details class="cards-advanced">
+            <summary>Fabricar por AppID</summary>
+            <div class="cards-section-actions">
+              <input id="craftBadgeAppIdInput" type="number" inputmode="numeric" min="1" placeholder="AppID del juego">
+              <button id="craftBadgeBtn" type="button" class="btn-purple" data-i18n="craftBadgeBtn">Fabricar insignia</button>
+            </div>
+          </details>
         </details>
-        <small id="cardsUpdated" class="cards-footnote"></small>
-        <small class="cards-footnote">Games under 2 h farm in parallel; the rest one at a time.</small>
       </details>
 
       <!-- Centro Unificado de Logros: Programador Legal, Radar de Platinos y Piloto Automático -->
       <section id="cardsEmpty" class="view-empty" aria-label="Cromos desactivados">
-        <h3>Card farming is off</h3>
-        <p>Turn it on to farm card drops automatically (ASF 2-hour rule).</p>
-        <button type="button" id="cardsEmptyEnableBtn" class="btn-main">Turn on card farming</button>
+        <h3>El farmeo de cromos está desactivado</h3>
+        <p>Activalo para farmear drops de cromos automáticamente (regla de 2 horas de ASF).</p>
+        <button type="button" id="cardsEmptyEnableBtn" class="btn-main">Activar farmeo de cromos</button>
       </section>
-      <details id="scheduledAchievementsPanel" class="cards-panel sched-panel" open aria-label="Achievement scheduler">
+      <details id="scheduledAchievementsPanel" class="cards-panel sched-panel" open aria-label="Programador de logros">
         <summary class="cards-panel-heading">
           <div>
-            <span class="eyebrow">SCHEDULER</span>
-            <h3>Schedule achievements <span class="cards-disclosure" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none"><path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></h3>
+            <span class="eyebrow">PROGRAMADOR</span>
+            <h3>Programar logros <span class="cards-disclosure" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none"><path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></h3>
           </div>
-          <span id="schedPanelSummaryBadge" class="cards-summary">Ready</span>
+          <span id="schedPanelSummaryBadge" class="cards-summary">Listo</span>
         </summary>
         <div class="sched-panel-body">
           <div class="sched-layout">
@@ -576,14 +600,14 @@
                 <img id="schedSelectedGameBanner" src="https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/550/library_hero.jpg" alt="" class="sched-game-hero-img">
                 <div class="sched-game-hero-overlay"></div>
                 <div class="sched-game-hero-content">
-                  <label class="sched-step" for="schedDashboardGameSelect"><b>1</b> Game</label>
+                  <label class="sched-step" for="schedDashboardGameSelect"><b>1</b> Juego</label>
                   <div class="pioneer-row">
                     <select id="schedDashboardGameSelect"></select>
-                    <button id="schedOpenGameModalBtn" type="button" class="btn-action-sm sam-quick-btn">View achievements</button>
+                    <button id="schedOpenGameModalBtn" type="button" class="btn-action-sm sam-quick-btn">Ver logros</button>
                   </div>
                   <div id="schedGameProgress" class="sched-game-progress" hidden>
                     <div class="sched-game-progress-meta">
-                      <span id="schedGameProgressText">Achievement progress</span>
+                      <span id="schedGameProgressText">Progreso de logros</span>
                       <span id="schedGameProgressPct"></span>
                     </div>
                     <div class="progress-bar-bg"><div id="schedGameProgressFill" class="progress-bar-fill" style="width:0%"></div></div>
@@ -591,78 +615,78 @@
                 </div>
               </div>
 
-              <div class="sched-step"><b>2</b> Method</div>
-              <div class="sched-mode" role="group" aria-label="Method">
-                <button type="button" class="sched-mode-btn active" data-sched-mode="auto" aria-pressed="true"><strong>Automatic</strong><small>Realistic pace by difficulty</small></button>
-                <button type="button" class="sched-mode-btn" data-sched-mode="clone" aria-pressed="false"><strong>Copy a player</strong><small>Follow a real completion</small></button>
+              <div class="sched-step"><b>2</b> Método</div>
+              <div class="sched-mode" role="group" aria-label="Método">
+                <button type="button" class="sched-mode-btn active" data-sched-mode="auto" aria-pressed="true"><strong>Automático</strong><small>Ritmo realista según la dificultad</small></button>
+                <button type="button" class="sched-mode-btn" data-sched-mode="clone" aria-pressed="false"><strong>Copiar a un jugador</strong><small>Seguí una partida real</small></button>
               </div>
 
               <div id="schedCloneFields" class="sched-clone-fields" hidden>
                 <div class="pioneer-row">
-                  <input id="schedDonorProfileInput" type="text" placeholder="Profile link or SteamID64" autocomplete="off">
-                  <input id="schedDonorPlaytimeInput" type="number" step="0.5" min="0.5" max="5000" placeholder="Hours (auto)" title="Total hours of the player you copy. Detected automatically when left empty.">
+                  <input id="schedDonorProfileInput" type="text" placeholder="Link del perfil o SteamID64" autocomplete="off">
+                  <input id="schedDonorPlaytimeInput" type="number" step="0.5" min="0.5" max="5000" placeholder="Horas (auto)" title="Horas totales del jugador que copiás. Se detectan solas si lo dejás vacío.">
                 </div>
                 <div class="external-hunters-bar">
-                  <span class="hunters-bar-label">Find a player:</span>
+                  <span class="hunters-bar-label">Buscar un jugador:</span>
                   <a id="dashLinkSteamHuntersUsers" href="https://steamhunters.com/apps/550/users?state=completed" target="_blank" rel="noopener noreferrer" class="hunter-link-pill primary">SteamHunters ↗</a>
-                  <a id="dashLinkSteamHuntersAchs" href="https://steamhunters.com/apps/550/achievements" target="_blank" rel="noopener noreferrer" class="hunter-link-pill">Guide ↗</a>
+                  <a id="dashLinkSteamHuntersAchs" href="https://steamhunters.com/apps/550/achievements" target="_blank" rel="noopener noreferrer" class="hunter-link-pill">Guía ↗</a>
                   <a id="dashLinkAstatsGame" href="https://astats.astats.nl/astats/Steam_Game_Info.php?AppID=550" target="_blank" rel="noopener noreferrer" class="hunter-link-pill">AStats ↗</a>
                 </div>
-                <label class="sched-switch" title="Resets what you already unlocked and copies the player's full run.">
-                  <input type="checkbox" id="schedIncludeUnlockedToggle"><span>Redo already unlocked</span>
+                <label class="sched-switch" title="Reinicia lo que ya desbloqueaste y copia la partida completa del jugador.">
+                  <input type="checkbox" id="schedIncludeUnlockedToggle"><span>Rehacer los ya desbloqueados</span>
                 </label>
               </div>
 
-              <div class="sched-step"><b>3</b> Pace</div>
-              <div class="sched-pace" role="group" aria-label="Pace">
-                <button type="button" class="sched-pace-btn active" data-sched-pace="legal_completionist" aria-pressed="true"><strong>Legal</strong><small>Like a real completion</small></button>
-                <button type="button" class="sched-pace-btn" data-sched-pace="weekly_steady" aria-pressed="false"><strong>Steady</strong><small>A few unlocks each week</small></button>
-                <button type="button" class="sched-pace-btn" data-sched-pace="today_campaign" aria-pressed="false"><strong>Short session</strong><small>Common unlocks today</small></button>
+              <div class="sched-step"><b>3</b> Ritmo</div>
+              <div class="sched-pace" role="group" aria-label="Ritmo">
+                <button type="button" class="sched-pace-btn active" data-sched-pace="legal_completionist" aria-pressed="true"><strong>Legal</strong><small>Como una partida real</small></button>
+                <button type="button" class="sched-pace-btn" data-sched-pace="weekly_steady" aria-pressed="false"><strong>Constante</strong><small>Algunos desbloqueos por semana</small></button>
+                <button type="button" class="sched-pace-btn" data-sched-pace="today_campaign" aria-pressed="false"><strong>Sesión corta</strong><small>Desbloqueos comunes hoy</small></button>
               </div>
 
               <details class="sched-options">
-                <summary>Fine-tune</summary>
+                <summary>Ajuste fino</summary>
                 <div class="sched-switches">
-                  <label class="sched-switch" title="Skips Christmas, Halloween, Free Weekend or broken 0.0% achievements."><input type="checkbox" id="schedSkipDateSpecificToggle" checked><span>Skip event achievements</span></label>
-                  <label class="sched-switch" title="One rest day every 4–6 days."><input type="checkbox" id="schedSimulateOffDaysToggle" checked><span>Rest days</span></label>
-                  <label class="sched-switch" title="Raises linked counters in steps before the unlock."><input type="checkbox" id="schedStatRampingToggle" checked><span>Gradual counters</span></label>
-                  <label class="sched-switch" title="Plays a while before the first achievement."><input type="checkbox" id="schedEnableWarmupToggle" checked><span>Warm-up</span></label>
-                  <label class="sched-switch" title="Short Away breaks during sessions."><input type="checkbox" id="schedSimulateAfkToggle" checked><span>AFK breaks</span></label>
+                  <label class="sched-switch" title="Omite logros de Navidad, Halloween, Fin de Semana Gratis o rotos (0.0%)."><input type="checkbox" id="schedSkipDateSpecificToggle" checked><span>Omitir logros de evento</span></label>
+                  <label class="sched-switch" title="Un día libre cada 4–6 días."><input type="checkbox" id="schedSimulateOffDaysToggle" checked><span>Días de descanso</span></label>
+                  <label class="sched-switch" title="Sube los contadores asociados de a poco antes del desbloqueo."><input type="checkbox" id="schedStatRampingToggle" checked><span>Contadores graduales</span></label>
+                  <label class="sched-switch" title="Juega un rato antes del primer logro."><input type="checkbox" id="schedEnableWarmupToggle" checked><span>Calentamiento</span></label>
+                  <label class="sched-switch" title="Pausas cortas en Ausente durante las sesiones."><input type="checkbox" id="schedSimulateAfkToggle" checked><span>Pausas AFK</span></label>
                 </div>
-                <label class="sched-field-label sched-cap" for="schedMaxPerDaySelect">Max per day
+                <label class="sched-field-label sched-cap" for="schedMaxPerDaySelect">Máximo por día
                   <select id="schedMaxPerDaySelect">
-                    <option value="0" selected>No limit</option>
-                    <option value="1">1 per day</option>
-                    <option value="2">2 per day</option>
-                    <option value="3">3 per day</option>
-                    <option value="5">5 per day</option>
+                    <option value="0" selected>Sin límite</option>
+                    <option value="1">1 por día</option>
+                    <option value="2">2 por día</option>
+                    <option value="3">3 por día</option>
+                    <option value="5">5 por día</option>
                   </select>
                 </label>
               </details>
 
               <select id="schedDashboardPaceSelect" hidden>
-                <option value="legal_completionist" selected>Legal completionist</option>
-                <option value="weekly_steady">Steady weekly pace</option>
-                <option value="today_campaign">Today campaign</option>
+                <option value="legal_completionist" selected>Completista legal</option>
+                <option value="weekly_steady">Ritmo semanal constante</option>
+                <option value="today_campaign">Campaña de hoy</option>
               </select>
-              <select id="schedDashboardMaxItemsSelect" hidden><option value="0" selected>All</option></select>
-              <select id="schedDashboardActionSelect" hidden><option value="unlock_all" selected>Unlock</option></select>
+              <select id="schedDashboardMaxItemsSelect" hidden><option value="0" selected>Todos</option></select>
+              <select id="schedDashboardActionSelect" hidden><option value="unlock_all" selected>Desbloquear</option></select>
 
               <div class="sched-actions">
-                <button id="schedStartDashboardBtn" type="button" class="btn-main">Schedule</button>
-                <button id="schedCloneDonorBtn" type="button" class="btn-main" hidden>Copy &amp; schedule</button>
-                <button id="schedPreviewQueueBtn" type="button" class="btn-action-sm">Refresh plan</button>
-                <button id="schedAddToBacklogBtn" type="button" class="btn-action-sm" title="Add this game to the waiting queue.">Add to queue</button>
+                <button id="schedStartDashboardBtn" type="button" class="btn-main">Programar</button>
+                <button id="schedCloneDonorBtn" type="button" class="btn-main" hidden>Copiar y programar</button>
+                <button id="schedPreviewQueueBtn" type="button" class="btn-action-sm">Actualizar plan</button>
+                <button id="schedAddToBacklogBtn" type="button" class="btn-action-sm" title="Sumá este juego a la cola de espera.">Sumar a la cola</button>
               </div>
               <p id="schedDashboardFeedback" class="sched-feedback" role="status"></p>
             </section>
 
             <section class="sched-live">
               <div class="sched-live-head">
-                <h4>Running</h4>
+                <h4>En curso</h4>
                 <div class="sched-live-tools">
-                  <button id="btnReconcilePc" type="button" class="btn-action-sm sam-quick-btn" title="Checks whether you earned achievements on your PC and updates the queue.">Sync PC</button>
-                  <button id="cancelAllTimedBtn" type="button" class="btn-clear sam-quick-btn">Stop all</button>
+                  <button id="btnReconcilePc" type="button" class="btn-action-sm sam-quick-btn" title="Revisa si conseguiste logros en tu PC y actualiza la cola.">Sincronizar PC</button>
+                  <button id="cancelAllTimedBtn" type="button" class="btn-clear sam-quick-btn">Detener todo</button>
                 </div>
               </div>
               <div id="schedActiveJobsList" class="sched-active-jobs-list"></div>
@@ -670,23 +694,23 @@
                 <h4>Plan</h4>
               </div>
               <div id="schedPreviewBox" class="sched-preview-box">
-                <p class="sched-hint">Pick a game to see remaining achievements and the estimated time.</p>
+                <p class="sched-hint">Elegí un juego para ver los logros restantes y el tiempo estimado.</p>
               </div>
             </section>
           </div>
 
           <div id="innovationBentoGrid" class="sched-more">
-            <div class="sched-more-tabs" role="tablist" aria-label="Scheduler extras">
-              <button type="button" class="sched-more-tab active" role="tab" aria-selected="true" data-sched-more="queue">Queue</button>
-              <button type="button" class="sched-more-tab" role="tab" aria-selected="false" data-sched-more="radar">Completion radar <span id="platinumRadarCountBadge" class="cards-summary">Live</span></button>
-              <button type="button" class="sched-more-tab" role="tab" aria-selected="false" data-sched-more="autopilot">Autopilot</button>
+            <div class="sched-more-tabs" role="tablist" aria-label="Extras del programador">
+              <button type="button" class="sched-more-tab active" role="tab" aria-selected="true" data-sched-more="queue">Cola</button>
+              <button type="button" class="sched-more-tab" role="tab" aria-selected="false" data-sched-more="radar">Radar de completado <span id="platinumRadarCountBadge" class="cards-summary">En vivo</span></button>
+              <button type="button" class="sched-more-tab" role="tab" aria-selected="false" data-sched-more="autopilot">Piloto automático</button>
             </div>
             <section class="sched-more-panel" data-sched-more-panel="queue" role="tabpanel">
               <div class="master-backlog-box">
-                <p class="sched-more-lead">Games wait here and start when the current schedule finishes.</p>
+                <p class="sched-more-lead">Los juegos esperan acá y arrancan cuando termina el programa actual.</p>
                 <div class="sam-row-actions">
-                  <button id="btnStartNextBacklog" type="button" class="btn-action-sm sam-quick-btn">Start next</button>
-                  <button id="btnClearBacklog" type="button" class="btn-clear sam-quick-btn">Clear</button>
+                  <button id="btnStartNextBacklog" type="button" class="btn-action-sm sam-quick-btn">Empezar el siguiente</button>
+                  <button id="btnClearBacklog" type="button" class="btn-clear sam-quick-btn">Limpiar</button>
                 </div>
                 <div id="masterPlatinumBacklogList" class="platinum-radar-list"></div>
               </div>
@@ -698,27 +722,27 @@
               <div class="pioneer-field-group">
                 <div class="pioneer-row">
                   <div class="sched-field">
-                    <label class="sched-field-label" for="autopilotRotateHoursSelect">Hour goal per game</label>
+                    <label class="sched-field-label" for="autopilotRotateHoursSelect">Meta de horas por juego</label>
                     <select id="autopilotRotateHoursSelect">
-                      <option value="0" selected>No limit</option>
-                      <option value="50">Rotate at 50 hrs</option>
-                      <option value="100">Rotate at 100 hrs</option>
-                      <option value="500">Rotate at 500 hrs</option>
-                      <option value="1000">Rotate at 1,000 hrs</option>
+                      <option value="0" selected>Sin límite</option>
+                      <option value="50">Rotar a las 50 h</option>
+                      <option value="100">Rotar a las 100 h</option>
+                      <option value="500">Rotar a las 500 h</option>
+                      <option value="1000">Rotar a las 1.000 h</option>
                     </select>
                   </div>
                   <div class="sched-field">
-                    <label class="sched-field-label" for="autopilotMinHoursSelect">Minimum before 100%</label>
+                    <label class="sched-field-label" for="autopilotMinHoursSelect">Mínimo antes del 100%</label>
                     <select id="autopilotMinHoursSelect">
-                      <option value="0">No minimum</option>
-                      <option value="10" selected>Require ≥ 10 hrs played</option>
-                      <option value="25">Require ≥ 25 hrs played</option>
-                      <option value="50">Require ≥ 50 hrs played</option>
+                      <option value="0">Sin mínimo</option>
+                      <option value="10" selected>Exigir ≥ 10 h jugadas</option>
+                      <option value="25">Exigir ≥ 25 h jugadas</option>
+                      <option value="50">Exigir ≥ 50 h jugadas</option>
                     </select>
                   </div>
                 </div>
-                <label class="sched-switch"><input type="checkbox" id="autopilotDynamicStatusToggle" checked><span>Rotate custom status with live stats</span></label>
-                <button id="saveAutopilotRulesBtn" type="button" class="btn-main">Save rules</button>
+                <label class="sched-switch"><input type="checkbox" id="autopilotDynamicStatusToggle" checked><span>Rotar el estado personalizado con datos en vivo</span></label>
+                <button id="saveAutopilotRulesBtn" type="button" class="btn-main">Guardar reglas</button>
               </div>
             </section>
           </div>
@@ -740,7 +764,7 @@
           </div>
           <span id="auditSummary" class="cards-summary">Sin escanear</span>
         </summary>
-        <p class="pioneer-card-desc">Finds locked achievements your profile still counts, and counters that would unlock them again. Scanning changes nothing.</p>
+        <p class="pioneer-card-desc">Busca logros bloqueados que tu perfil todavía cuenta, y contadores que los volverían a desbloquear. El escaneo no cambia nada.</p>
         <div class="sam-row-actions">
           <button id="auditScanListedBtn" type="button" class="btn-main sam-quick-btn">Escanear mis juegos</button>
           <button id="auditScanOwnedBtn" type="button" class="btn-action-sm sam-quick-btn">Escanear biblioteca completa</button>
@@ -752,66 +776,40 @@
         </div>
         <div id="auditResults" class="audit-results" aria-live="polite"></div>
       </details>
-      <details id="automationsPanel" class="cards-panel automations-panel" aria-label="Active Automations &amp; Tasks">
+      <details id="overwatch2003Panel" class="cards-panel pioneer-panel cap-panel" aria-label="Subir captura a Steam Cloud">
         <summary class="cards-panel-heading">
           <div>
-            <span class="eyebrow">TASK CENTER · LIVE ENGINE</span>
-            <h3>Active Automations &amp; Tasks <span class="cards-disclosure" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none"><path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></h3>
-          </div>
-          <span id="automationsSummary" class="cards-summary">Ready</span>
-        </summary>
-        <div class="task-center-grid task-center-grid-3">
-          <div id="taskCardFarming" class="task-center-box status-green">
-            <span class="eyebrow"><span class="status-dot green"></span> 1. FASE DE FARMEO EN CURSO</span>
-            <div id="taskCenterFarming" class="task-center-body">Idle</div>
-          </div>
-          <div id="taskCardCards" class="task-center-box status-purple">
-            <span class="eyebrow"><span class="status-dot purple"></span> 2. CROMOS E INSIGNIAS</span>
-            <div id="taskCenterCards" class="task-center-body">Ready to scan card drops &amp; sets.</div>
-          </div>
-          <div id="taskCardTimed" class="task-center-box status-blue">
-            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
-              <span class="eyebrow"><span class="status-dot blue"></span> 3. LOGROS PROGRAMADOS</span>
-            </div>
-            <div id="taskCenterTimedList" class="task-center-body">No active timed schedules.</div>
-          </div>
-        </div>
-      </details>
-
-      <details id="overwatch2003Panel" class="cards-panel pioneer-panel cap-panel" aria-label="Upload screenshot to Steam Cloud">
-        <summary class="cards-panel-heading">
-          <div>
-            <span class="eyebrow" data-i18n="overwatch2003Eyebrow">STEAM CLOUD UPLOADER</span>
-            <h3><span data-i18n="overwatch2003PanelTitle">Upload a screenshot to Steam Cloud</span> <span class="cards-disclosure" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none"><path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></h3>
+            <span class="eyebrow" data-i18n="overwatch2003Eyebrow">SUBIDA A STEAM CLOUD</span>
+            <h3><span data-i18n="overwatch2003PanelTitle">Subir una captura a Steam Cloud</span> <span class="cards-disclosure" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none"><path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></h3>
           </div>
           <span class="cards-summary" data-i18n="overwatch2003SummaryBadge">Steam Cloud</span>
         </summary>
         <div class="cap-layout">
           <section class="cap-drop-card">
-            <div id="overwatchDropZone" class="cap-drop" tabindex="0" role="button" aria-label="Drop, paste or choose a screenshot">
+            <div id="overwatchDropZone" class="cap-drop" tabindex="0" role="button" aria-label="Soltá, pegá o elegí una captura">
               <input type="file" id="overwatchScreenshotFileInput" accept="image/jpeg,image/png,image/gif,image/webp" hidden>
               <div id="overwatchSelectedPhotoPreviewBox" class="cap-preview" hidden>
-                <img id="overwatchScreenshotPreviewImg" alt="Selected screenshot preview">
+                <img id="overwatchScreenshotPreviewImg" alt="Vista previa de la captura elegida">
                 <div class="cap-preview-meta">
-                  <strong id="overwatchSelectedPhotoName">Image ready to upload.</strong>
-                  <div id="overwatchSelectedPhotoInfo">Image ready to upload.</div>
+                  <strong id="overwatchSelectedPhotoName">Imagen lista para subir.</strong>
+                  <div id="overwatchSelectedPhotoInfo">Imagen lista para subir.</div>
                   <dl class="cap-facts">
-                    <div><dt>Resolution</dt><dd id="overwatchPhotoResolution">—</dd></div>
-                    <div><dt>Aspect</dt><dd id="overwatchPhotoAspect">—</dd></div>
-                    <div><dt>Format</dt><dd id="overwatchPhotoFormat">—</dd></div>
-                    <div><dt>Size</dt><dd id="overwatchPhotoSize">—</dd></div>
+                    <div><dt>Resolución</dt><dd id="overwatchPhotoResolution">—</dd></div>
+                    <div><dt>Proporción</dt><dd id="overwatchPhotoAspect">—</dd></div>
+                    <div><dt>Formato</dt><dd id="overwatchPhotoFormat">—</dd></div>
+                    <div><dt>Tamaño</dt><dd id="overwatchPhotoSize">—</dd></div>
                   </dl>
                   <div class="cap-preview-actions">
-                    <button id="btnChangeScreenshotPhoto" type="button" class="btn-action-sm sam-quick-btn">Change image</button>
-                    <button id="btnClearScreenshotPhoto" type="button" class="btn-clear sam-quick-btn">Remove</button>
+                    <button id="btnChangeScreenshotPhoto" type="button" class="btn-action-sm sam-quick-btn">Cambiar imagen</button>
+                    <button id="btnClearScreenshotPhoto" type="button" class="btn-clear sam-quick-btn">Quitar</button>
                   </div>
                 </div>
               </div>
               <div id="overwatchDropEmpty" class="cap-drop-empty">
-                <p class="cap-drop-kicker">Screenshot</p>
-                <h4>Drop an image here</h4>
-                <p>Or paste with Ctrl+V, or choose a file from this device.</p>
-                <button type="button" class="btn-action-sm" id="btnChooseScreenshotPhoto">Choose image</button>
+                <p class="cap-drop-kicker">Captura</p>
+                <h4>Soltá una imagen acá</h4>
+                <p>O pegá con Ctrl+V, o elegí un archivo de este dispositivo.</p>
+                <button type="button" class="btn-action-sm" id="btnChooseScreenshotPhoto">Elegir imagen</button>
               </div>
             </div>
           </section>
@@ -820,7 +818,7 @@
             <article class="cap-steam-card">
               <img id="overwatchGameBanner" class="cap-steam-banner" src="https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/753/header.jpg" alt="">
               <div class="cap-steam-body">
-                <span class="eyebrow">Steam card</span>
+                <span class="eyebrow">Ficha de Steam</span>
                 <strong id="overwatchGameTitle">Steam</strong>
                 <small id="overwatchGameAppLabel">AppID 753</small>
               </div>
@@ -828,7 +826,7 @@
 
             <div id="overwatchActiveGameChips" class="cap-game-chips" hidden></div>
 
-            <label class="sched-field-label" for="overwatchScreenshotAppSelect">Game</label>
+            <label class="sched-field-label" for="overwatchScreenshotAppSelect">Juego</label>
             <select id="overwatchScreenshotAppSelect">
               <option value="753">AppID 753 — Steam</option>
               <option value="202352">AppID 202352 — Trading Card Beta</option>
@@ -844,81 +842,80 @@
               <option value="440">AppID 440 — Team Fortress 2</option>
               <option value="1675200">AppID 1675200 — Steam Deck</option>
             </select>
-            <input id="overwatchScreenshotCustomAppInput" type="text" inputmode="numeric" placeholder="Or paste any AppID or Steam store link">
+            <input id="overwatchScreenshotCustomAppInput" type="text" inputmode="numeric" placeholder="O pegá cualquier AppID o link de la tienda de Steam">
 
-            <label class="sched-field-label" for="overwatchScreenshotCaptionInput">Title or description</label>
-            <input id="overwatchScreenshotCaptionInput" type="text" placeholder="Optional title shown on the screenshot">
+            <label class="sched-field-label" for="overwatchScreenshotCaptionInput">Título o descripción</label>
+            <input id="overwatchScreenshotCaptionInput" type="text" placeholder="Título opcional que se muestra en la captura">
 
-            <label class="sched-field-label" for="overwatchScreenshotTagPresetSelect">Profile tag</label>
+            <label class="sched-field-label" for="overwatchScreenshotTagPresetSelect">Etiqueta de perfil</label>
             <select id="overwatchScreenshotTagPresetSelect">
-              <option value="none" selected>No tags</option>
-              <option value="gabe">Tag: Gabe Newell</option>
-              <option value="garry">Tag: Garry Newman</option>
-              <option value="gabe_and_garry">Tag: Gabe + Garry</option>
-              <option value="robin">Tag: Robin Walker</option>
-              <option value="chet">Tag: Chet Faliszek</option>
-              <option value="custom">Tag a SteamID64</option>
+              <option value="none" selected>Sin etiquetas</option>
+              <option value="gabe">Etiquetar: Gabe Newell</option>
+              <option value="garry">Etiquetar: Garry Newman</option>
+              <option value="gabe_and_garry">Etiquetar: Gabe + Garry</option>
+              <option value="robin">Etiquetar: Robin Walker</option>
+              <option value="chet">Etiquetar: Chet Faliszek</option>
+              <option value="custom">Etiquetar un SteamID64</option>
             </select>
             <div id="overwatchCustomTagWrap" class="cap-custom-tag" hidden>
               <label class="sched-field-label" for="overwatchScreenshotCustomTagInput">SteamID64</label>
               <input id="overwatchScreenshotCustomTagInput" type="text" inputmode="numeric" placeholder="7656119…">
-              <p class="cap-help">Optional. Use this only when you want to tag a specific Steam profile.</p>
+              <p class="cap-help">Opcional. Usalo solo si querés etiquetar un perfil de Steam concreto.</p>
             </div>
 
             <div id="overwatchUploadProgress" class="cap-upload-progress" hidden>
               <div class="progress-bar-bg"><div id="overwatchUploadProgressFill" class="progress-bar-fill" style="width:0%"></div></div>
-              <span id="overwatchUploadProgressText">Uploading…</span>
+              <span id="overwatchUploadProgressText">Subiendo…</span>
             </div>
-            <p id="overwatchScreenshotStatusText" class="pioneer-card-desc" data-i18n="overwatchScreenshotDesc">Choose an image, attach it to any AppID and upload it to your Steam Cloud.</p>
-            <button id="btnInjectUcmScreenshot" type="button" class="btn-main cap-upload-btn" data-i18n="injectUcmScreenshotBtn">Upload to Steam Cloud</button>
+            <p id="overwatchScreenshotStatusText" class="pioneer-card-desc" data-i18n="overwatchScreenshotDesc">Elegí una imagen, asociala a cualquier AppID y subila a tu nube de Steam.</p>
+            <button id="btnInjectUcmScreenshot" type="button" class="btn-main cap-upload-btn" data-i18n="injectUcmScreenshotBtn">Subir a Steam Cloud</button>
           </section>
         </div>
 
-        <section class="cap-history" aria-label="Session uploads">
+        <section class="cap-history" aria-label="Subidas de la sesión">
           <div class="sched-live-head">
-            <h4>This session</h4>
-            <span id="overwatchHistoryCount" class="cards-summary">0 uploads</span>
+            <h4>Esta sesión</h4>
+            <span id="overwatchHistoryCount" class="cards-summary">0 subidas</span>
           </div>
           <div id="overwatchUploadHistory" class="cap-history-list">
-            <p class="sched-hint">Uploads from this browser session appear here with the real Steam result.</p>
+            <p class="sched-hint">Las subidas de esta sesión aparecen acá con el resultado real de Steam.</p>
           </div>
         </section>
 
         <input type="file" id="workshopHex21FileInput" accept="image/gif,image/png,image/jpeg" hidden>
         <select id="overwatchScreenshotDateSelect" hidden>
-          <option value="current" selected>Today</option>
+          <option value="current" selected>Día de Hoy</option>
           <option value="screenshots_beta_feb1_2011">01 Feb 2011</option>
           <option value="account_oct7_2003">07 Oct 2003</option>
           <option value="screenshots_day1_2011">24 Feb 2011</option>
         </select>
-        <button id="btnSaveCustomScreenshotApp" type="button" hidden>Save</button>
-        <button id="btnPatchWorkshopHex21" type="button" hidden data-i18n="patchWorkshopHex21Btn">0x21</button>
+        <button id="btnSaveCustomScreenshotApp" type="button" hidden>Guardar</button>
+        <button id="btnPatchWorkshopHex21" type="button" hidden data-i18n="patchWorkshopHex21Btn">Parchear Byte 0x21 (Workshop)</button>
         <textarea id="overwatchScreenshotVdfOutput" readonly rows="2" hidden></textarea>
       </details>
     </section>
 
-    <footer class="pro-footer" aria-label="Site footer">
+    <footer class="pro-footer" aria-label="Pie de página">
       <div class="pro-footer-col brand-col">
         <div class="pro-footer-brand-row">
           <strong class="pro-footer-logo">SteamFarmer<span class="brand-dot">.</span></strong>
           <span class="footer-version-badge">v3.1.0</span>
-          <span id="footerServerStatus" class="footer-status-badge"><span class="status-dot green"></span> <span id="footerStatusText" data-i18n="footerStatus">System Operational</span></span>
+          <span id="footerServerStatus" class="footer-status-badge"><span class="status-dot green"></span> <span id="footerStatusText" data-i18n="footerStatus">🟢 Sistema Operativo</span></span>
         </div>
-        <p id="footerLegalText" class="footer-legal" data-i18n="footerLegal">SteamFarmer is not affiliated with Valve Corporation. Steam is a registered trademark of Valve.</p>
+        <p id="footerLegalText" class="footer-legal" data-i18n="footerLegal">SteamFarmer no está afiliado con Valve Corporation. Steam es una marca registrada de Valve.</p>
       </div>
       <div class="pro-footer-col">
-        <h4 id="footerQuickToolsTitle" data-i18n="footerQuickTools">Quick Tools</h4>
+        <h4 id="footerQuickToolsTitle" data-i18n="footerQuickTools">Herramientas Rápidas</h4>
         <ul class="pro-footer-links">
-          <li><a href="#gamesGrid" id="footerLinkSam" data-i18n="footerToolSam">Achievement Manager (SAM)</a></li>
-          <li><a href="#cardsPanel" id="footerLinkAsf" data-i18n="footerToolAsf">Card Farming (ASF)</a></li>
-          <li><a href="#automationsPanel" id="footerLinkTasks" data-i18n="footerToolTasks">Task Center</a></li>
-          <li><a href="#sessionOverviewPanel" id="footerLinkDocs" data-i18n="footerToolDocs">Session overview</a></li>
+          <li><a href="#gamesGrid" id="footerLinkSam" data-i18n="footerToolSam">Gestor de Logros (SAM)</a></li>
+          <li><a href="#cardsPanel" id="footerLinkAsf" data-i18n="footerToolAsf">Farmeo de Cromos (ASF)</a></li>
+          <li><a href="#sessionOverviewPanel" id="footerLinkDocs" data-i18n="footerToolDocs">Resumen de sesión</a></li>
         </ul>
       </div>
       <div class="pro-footer-col">
         <h4 id="footerCommunityTitle" data-i18n="footerCommunity">Steam</h4>
         <ul class="pro-footer-links">
-          <li><a href="https://steamstat.us/" target="_blank" rel="noopener noreferrer" id="footerLinkSteamStatus" data-i18n="footerSteamStatus">Steam Network Status ↗</a></li>
+          <li><a href="https://steamstat.us/" target="_blank" rel="noopener noreferrer" id="footerLinkSteamStatus" data-i18n="footerSteamStatus">Estado de la Red de Steam ↗</a></li>
         </ul>
       </div>
     </footer>
@@ -928,8 +925,8 @@
   <div id="gameGalleryModal" role="dialog" aria-modal="true" aria-labelledby="gameGalleryTitle">
     <div class="game-gallery-card">
       <div class="game-gallery-head">
-        <h2 id="gameGalleryTitle">Game gallery</h2>
-        <button type="button" class="btn-action-sm" id="gameGalleryClose">Close</button>
+        <h2 id="gameGalleryTitle">Galería del juego</h2>
+        <button type="button" class="btn-action-sm" id="gameGalleryClose">Cerrar</button>
       </div>
       <div class="game-gallery-stage" id="gameGalleryStage"></div>
       <div class="game-gallery-thumbs" id="gameGalleryThumbs"></div>
@@ -937,17 +934,17 @@
   </div>
 
   <nav id="viewTabs" class="view-tabs" aria-label="Secciones" hidden>
-    <button type="button" data-view-tab="overview"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Summary</span></button>
-    <button type="button" data-view-tab="scheduler"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg><span>Scheduler</span></button>
-    <button type="button" data-view-tab="cards"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M9 8h6M9 12h6"/></svg><span>Cards</span></button>
-    <button type="button" data-view-tab="captures"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8a2 2 0 0 1 2-2h2l1.5-2h5L16 6h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.5"/></svg><span>Screenshots</span></button>
+    <button type="button" data-view-tab="overview"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Resumen</span></button>
+    <button type="button" data-view-tab="scheduler"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg><span>Programador</span></button>
+    <button type="button" data-view-tab="cards"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M9 8h6M9 12h6"/></svg><span>Cromos</span></button>
+    <button type="button" data-view-tab="captures"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8a2 2 0 0 1 2-2h2l1.5-2h5L16 6h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.5"/></svg><span>Capturas</span></button>
   </nav>
-  <script src="/i18n-phrases.js?v=73" defer></script>
-  <script src="/i18n-dom.js?v=73" defer></script>
+  <script src="/i18n-phrases.js?v=75" defer></script>
+  <script src="/i18n-dom.js?v=75" defer></script>
   <script src="/achievement-rarity.js?v=68" defer></script>
   <script src="/achievement-availability.js?v=68" defer></script>
   <script src="/draft-settings.js?v=68" defer></script>
   <script src="/achievement-live.js?v=68" defer></script>
-  <script src="/app.js?v=73" defer></script>
+  <script src="/app.js?v=75" defer></script>
 </body>
 </html>

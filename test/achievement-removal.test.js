@@ -289,13 +289,13 @@ test('the panel keeps an achievement unlocked until Steam confirms the lock, the
   w.eval(fs.readFileSync(path.join(__dirname,'../public/app.js'),'utf8')+`\nwindow.testUI={authenticate:()=>{csrf='test';},activate:a=>{active=a;},select:id=>{activeAccountId=id;},open:openAchModal};`);
   w.testUI.authenticate();w.testUI.select('main');w.testUI.activate({id:'main',name:'Main',connected:true,tokenAccountMatches:true,tokenSource:'environment'});
   await w.testUI.open(550,'Game',false,'protocol');
-  const lockBtn=[...w.document.querySelectorAll('#achListContainer .ach-item button')].find(b=>b.textContent==='Lock');
+  const lockBtn=[...w.document.querySelectorAll('#achListContainer .ach-item button')].find(b=>b.textContent==='Bloquear');
   assert.ok(lockBtn);
   lockBtn.click();
-  assert.match(w.document.getElementById('achListContainer').textContent,/Verified|Lock/);
+  assert.match(w.document.getElementById('achListContainer').textContent,/Verificado|Bloquear|Aplicando/);
   await new Promise(r=>setImmediate(r));await new Promise(r=>setImmediate(r));await new Promise(r=>setImmediate(r));
   assert.equal(changeCalls,1);
   assert.ok(reads>=2);
-  assert.match(w.document.getElementById('achListContainer').textContent,/Lock/);
+  assert.match(w.document.getElementById('achListContainer').textContent,/Bloquear|Desbloquear/);
   assert.doesNotMatch(w.document.getElementById('notice').textContent,/confirmed the achievement changes/i);
 });

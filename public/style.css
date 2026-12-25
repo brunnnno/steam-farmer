@@ -591,9 +591,8 @@ textarea:focus {
 }
 
 .cards-list {
-  max-height: 240px;
-  overflow: auto;
-  overscroll-behavior: contain;
+  max-height: none;
+  overflow: visible;
 }
 
 .cards-game {
@@ -4819,7 +4818,8 @@ input:focus, select:focus, textarea:focus { border-color: var(--sf-accent) !impo
 .health-badge[data-level="ok"] { color: var(--sf-ok); border-color: rgba(51, 209, 122, .35); }
 .health-badge[data-level="warn"] { color: var(--sf-warn); border-color: rgba(244, 183, 64, .4); }
 .health-badge[data-level="error"] { color: var(--sf-danger); border-color: rgba(255, 95, 109, .45); }
-.health-checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; margin-top: 10px; }
+.health-summary-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.health-checks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
 .health-check { padding: 10px 12px; border-radius: 12px; background: var(--sf-surface-2); border: 1px solid var(--sf-line); display: flex; flex-direction: column; gap: 4px; }
 .health-check strong { font-size: .86rem; display: flex; align-items: center; gap: 7px; }
 .health-check p { font-size: .8rem; color: var(--sf-text-2); line-height: 1.4; }
@@ -4831,8 +4831,25 @@ input:focus, select:focus, textarea:focus { border-color: var(--sf-accent) !impo
 .health-check[data-level="error"] .health-dot { background: var(--sf-danger); }
 .health-check[data-level="error"] { border-color: rgba(255, 95, 109, .35); }
 
-.push-controls { margin-top: 10px; padding: 11px 12px; border-radius: 12px; background: var(--sf-surface-2); border: 1px solid var(--sf-line); display: flex; flex-direction: column; gap: 6px; }
+.push-controls { margin: 10px 0 4px; padding: 11px 12px; border-radius: 12px; background: var(--sf-surface-2); border: 1px solid var(--sf-line); display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .push-controls:empty { display: none; }
+.push-controls-copy { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1 1 240px; }
+.push-controls .sam-row-actions { margin: 0; }
+.cards-section { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--sf-line); }
+.cards-section-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+.cards-section-head h4 { margin: 2px 0 0; font-size: 1rem; }
+.cards-section-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.cards-advanced { margin-top: 10px; }
+.cards-advanced > summary { cursor: pointer; color: var(--sf-text-2); font-size: .84rem; }
+.cards-advanced input { width: min(100%, 360px); margin-top: 6px; }
+.craftable-list { display: flex; gap: 6px; flex-wrap: wrap; width: 100%; margin-top: 8px; }
+@media (max-width: 900px) {
+  .health-checks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  .health-checks { grid-template-columns: 1fr; }
+  .health-summary-actions { width: 100%; justify-content: space-between; }
+}
 
 /* ---------- Tablet ---------- */
 @media (max-width: 900px) {
@@ -4842,7 +4859,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--sf-accent) !impo
 /* ---------- Celular: compacto, sin scroll infinito ---------- */
 @media (max-width: 640px) {
   html, body { font-size: 14.5px; }
-  .container { padding-left: 12px !important; padding-right: 12px !important; gap: 12px !important; }
+  .container { padding-left: 12px !important; padding-right: 12px !important; gap: 12px !important; padding-bottom: 120px !important; }
 
   /* Barra superior: marca + idioma + salir en una línea */
   .utility-bar, .corner-toolbar, .apple-menubar { padding: 8px 12px !important; gap: 8px !important; }
@@ -4860,7 +4877,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--sf-accent) !impo
   .brand, .brand-copy { min-width: 0; max-width: 100%; }
   #connectionDetails { display: block; max-width: 100%; font-size: .74rem !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .header-actions { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px !important; width: 100%; }
-  .header-actions > button { width: 100%; padding: 0 8px !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .header-actions > button { width: 100%; padding: 0 8px !important; white-space: normal; overflow: visible; text-overflow: unset; line-height: 1.15; }
   .header-actions > #headerGuestConnectBtn, .header-actions > .badge-status { grid-column: 1 / -1; justify-content: center; }
 
   /* Barra de cuentas */

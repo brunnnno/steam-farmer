@@ -84,8 +84,8 @@
     });
     observer.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ATTRS });
   }
-  function apply(nextLang) {
-    lang = nextLang === 'es' ? 'es' : 'en';
+  function apply() {
+    lang = 'es';
     document.documentElement.lang = lang;
     applying = true;
     try { translateTree(document.body); } finally { applying = false; }

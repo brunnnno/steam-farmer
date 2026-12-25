@@ -286,7 +286,7 @@ header, .accounts-bar, .dashboard-panel, .controls, .library-section, .cards-pan
 .hero-carousel-nav.prev { left: 16px; }
 .hero-carousel-nav.next { right: 16px; }
 .hero-carousel-tool.pause { right: 16px; bottom: 18px; }
-.hero-carousel-tool.sound { right: 148px; bottom: 18px; }
+.hero-carousel-tool.sound { right: 196px; bottom: 18px; }
 
 .hero-carousel-progress {
   position: absolute;
@@ -512,7 +512,7 @@ header, .accounts-bar, .dashboard-panel, .controls, .library-section, .cards-pan
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
   }
   .hero-carousel-tool.pause { right: 12px; }
-  .hero-carousel-tool.sound { right: 132px; }
+  .hero-carousel-tool.sound { right: 178px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
