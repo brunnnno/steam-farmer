@@ -8,7 +8,7 @@ function ui(t, responder,initialSession=()=>new Promise(()=>{})) {
   w.eval(fs.readFileSync(path.join(__dirname,'../public/achievement-availability.js'),'utf8'));
   w.eval(fs.readFileSync(path.join(__dirname,'../public/draft-settings.js'),'utf8'));
   w.eval(fs.readFileSync(path.join(__dirname,'../public/achievement-live.js'),'utf8'));
-  w.eval(fs.readFileSync(path.join(__dirname,'../public/app.js'),'utf8')+`\nwindow.testUI={load:loadStatus,authenticate:()=>{csrf='test';},lock:showLock,open:openAchModal,close:closeAchModal,filter:setFilter,search:onSearchInput,refresh:forceRefreshAchievements,select:id=>{activeAccountId=id;},activate:a=>{active=a;},unlock:unlockIndividualAchievement,completeProgress:completeAchievementProgress,reviewShared:reviewSharedProgress,history:refreshWriteHistory,live:achievementLive,saveSleep,saveCustomStatus,api,checkAuth,panelUnlock:unlock,csrf:()=>csrf,setView,revealInView,viewItems:VIEW_ITEMS,setGuest:setGuestModeLayout,setSchedMode,renderPreview:renderSchedulePreviewBox,renderJobs:renderScheduledAchievementsPanel,schedState:schedModeState};`);
+  w.eval(fs.readFileSync(path.join(__dirname,'../public/app.js'),'utf8')+`\nwindow.testUI={load:loadStatus,authenticate:()=>{csrf='test';},lock:showLock,hide:hideLock,open:openAchModal,close:closeAchModal,filter:setFilter,search:onSearchInput,refresh:forceRefreshAchievements,select:id=>{activeAccountId=id;},activate:a=>{active=a;},unlock:unlockIndividualAchievement,completeProgress:completeAchievementProgress,reviewShared:reviewSharedProgress,history:refreshWriteHistory,live:achievementLive,saveSleep,saveCustomStatus,api,checkAuth,panelUnlock:unlock,csrf:()=>csrf,setView,revealInView,viewItems:VIEW_ITEMS,setGuest:setGuestModeLayout,setSchedMode,renderPreview:renderSchedulePreviewBox,renderJobs:renderScheduledAchievementsPanel,schedState:schedModeState};`);
   w.testUI.select('a');return w;
 }
 const response=rows=>({achievements:rows,source:'Steam test',checkedAt:new Date().toISOString()});
@@ -17,11 +17,12 @@ test('a late startup session success or 401 cannot replace a subsequent panel si
   for(const success of [true,false])await t.test(success?'old successful session':'old expired session',async t=>{
     let resolveInitial,logins=0;const initial=new Promise(resolve=>resolveInitial=resolve),account={id:'a',name:'Synthetic account',games:[],sleepMode:{}};
     const w=ui(t,url=>{
-      if(url==='/api/panel/login'){logins++;return {csrf:'new-panel-session'};}
+      if(url==='/api/auth/login/totp'){logins++;return {csrf:'new-panel-session'};}
+      if(url==='/api/auth/security')return {passkeys:[],recoveryRemaining:8};
       if(url==='/api/status')return {accounts:[account],presets:[],timezone:'UTC'};
       return response([]);
     },()=>initial);
-    w.document.getElementById('pinInput').value='synthetic-panel-password';await w.testUI.panelUnlock();
+    w.document.getElementById('pinInput').value='123456';await w.testUI.panelUnlock();
     assert.equal(logins,1);assert.equal(w.testUI.csrf(),'new-panel-session');assert.equal(w.document.getElementById('lockModal').style.display,'none');
     resolveInitial({ok:success,status:success?200:401,json:async()=>success?{csrf:'old-startup-session'}:{error:'Expired startup session'}});
     await new Promise(resolve=>setImmediate(resolve));
@@ -46,7 +47,7 @@ test('status polling preserves unfocused drafts and an old 401 does not lock the
   const account={id:'a',name:'A',connected:true,games:[],sleepMode:{enabled:false,start:3,end:8},customStatus:''};const w=ui(t,()=>({accounts:[account],presets:[],timezone:'America/Montevideo'}));w.testUI.authenticate();w.testUI.activate(account);await w.testUI.load();
   for(const [id,value]of [['sleepStart','22'],['timezoneInput','UTC'],['customStatusInput','Draft']]){const input=w.document.getElementById(id);input.value=value;input.dispatchEvent(new w.Event('input'));}
   w.document.getElementById('sleepEnabled').checked=true;w.document.getElementById('sleepEnabled').dispatchEvent(new w.Event('change'));await w.testUI.load();assert.equal(w.document.getElementById('sleepStart').value,'22');assert.equal(w.document.getElementById('timezoneInput').value,'UTC');assert.equal(w.document.getElementById('customStatusInput').value,'Draft');assert.equal(w.document.getElementById('sleepEnabled').checked,true);
-  let resolve;w.fetch=()=>new Promise(r=>resolve=r);const old=w.testUI.api('/api/status');w.testUI.lock();w.testUI.authenticate();w.document.getElementById('lockModal').style.display='none';resolve({ok:false,status:401,json:async()=>({error:'Expired old session'})});await assert.rejects(old);assert.equal(w.document.getElementById('lockModal').style.display,'none');
+  let resolve;w.fetch=()=>new Promise(r=>resolve=r);const old=w.testUI.api('/api/status');w.testUI.lock();w.testUI.authenticate();w.testUI.hide();resolve({ok:false,status:401,json:async()=>({error:'Expired old session'})});await assert.rejects(old);assert.equal(w.document.getElementById('lockModal').style.display,'none');
 });
 test('late rarity enrichment keeps the current page and explicit search resets it',async t=>{
   let resolve;const rows=Array.from({length:201},(_,i)=>({apiname:'A'+i,name:'Achievement '+i,unlocked:false,percent:null}));const w=ui(t,url=>url.includes('/percentages?')?new Promise(r=>resolve=r):{...response(rows),readingMethod:'protocol'});await w.testUI.open(550,'Game',false,'protocol');
@@ -271,8 +272,10 @@ test('account options hide unsupported main-account actions and restore them for
 });
 test('secondary controls are collapsed, unique and preserve their original handlers',async t=>{
   const w=ui(t,()=>response([])),d=w.document;
-  for(const id of [20,22,25,27])assert.equal(d.querySelectorAll('[data-event-'+id+']').length,1);
-  for(const id of [20,22])assert.ok(d.querySelector('[data-event-'+id+']').closest('.advanced-settings'));
+  for(const id of [20,25,27])assert.equal(d.querySelectorAll('[data-event-'+id+']').length,1);
+  assert.equal(d.querySelectorAll('#addPasskeyBtn').length,1);
+  for(const id of [20])assert.ok(d.querySelector('[data-event-'+id+']').closest('.advanced-settings'));
+  assert.ok(d.querySelector('#addPasskeyBtn').closest('#securitySettings'));
   assert.ok(d.querySelector('[data-event-25]').closest('details'));
   assert.equal(d.querySelector('.quick-presets').open,false);
   assert.match(d.querySelector('[data-event-27]').textContent,/Save & test/);
@@ -600,7 +603,10 @@ test('SamRewritten tabs, live 1-click controls, Invert page, Statistics editor, 
   const cssText=fs.readFileSync(path.join(__dirname,'../public/style.css'),'utf8');
   assert.match(cssText,/@media\s*\(max-width:\s*768px\)/);
   assert.match(cssText,/@media\s*\(max-width:\s*600px\)/);
-  assert.match(cssText,/#lockModal\s*\{[^}]*display:\s*none\s*!important/);
+  assert.match(cssText,/#lockModal\.auth-screen\s*\{[^}]*display:\s*flex/);
+  assert.equal(w.document.getElementById('authPasskeyBtn')?.textContent,'Sign in with Passkey');
+  assert.ok(w.document.getElementById('securityPanel'));
+  assert.equal(w.document.getElementById('ownerUnlockNavBtn'),null);
   const cfgJson=JSON.parse(fs.readFileSync(path.join(__dirname,'../config.json'),'utf8'));
   assert.deepEqual(cfgJson.accounts,[]);
   assert.ok(w.document.getElementById('automationsPanel'));

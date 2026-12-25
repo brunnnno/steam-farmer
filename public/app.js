@@ -681,7 +681,7 @@ async function api(endpoint, body, {signal,retries=4}={}) {
       await new Promise(r => setTimeout(r, 350));
       return api(endpoint, body, {signal, retries: retries - 1});
     }
-    if (response.status === 401 && authAtStart===loginSerial&&csrfAtStart===csrf&&endpoint !== '/api/panel/login' && endpoint !== '/api/panel/password') {
+    if (response.status === 401 && authAtStart===loginSerial&&csrfAtStart===csrf&&!endpoint.startsWith('/api/auth/') && endpoint !== '/api/panel/login' && endpoint !== '/api/panel/password') {
       if (typeof window.testUI === 'undefined' && endpoint !== '/api/panel/session' && retries > 0) {
         try {
           const sRes = await fetch('/api/panel/session');
@@ -697,14 +697,95 @@ async function api(endpoint, body, {signal,retries=4}={}) {
   }
   return data;
 }
-function showLock() { resetSettingsDrafts();achievementPreviews.clear();loginSerial++;searchSerial++; csrf = ''; stopLoginPoll(); if(eventSource){try{eventSource.close();}catch{}eventSource=null;} $('lockModal').style.display = 'flex'; $('addAccModal').style.display = 'none'; closeAchModal();accounts=[];active=null;renderAccountsTabs([],'');renderCardFarming(null);$('gamesGrid').replaceChildren();gamesSnapshot='';$('historyList').replaceChildren();$('searchResults').replaceChildren();$('userLabel').textContent='Unlock the panel to view your account';$('connectionDetails').textContent='';for(const input of document.querySelectorAll('input[type="password"]'))input.value=''; }
-async function checkAuth() { localStorage.removeItem('farmer_pin'); const serial=loginSerial,previousCsrf=csrf; try { const data=await api('/api/panel/session');if(serial!==loginSerial||previousCsrf!==csrf)return;csrf=data.csrf; $('lockModal').style.display = 'none'; await loadStatus(); } catch { if(serial===loginSerial&&previousCsrf===csrf)showLock(); } }
-async function unlock() { const serial=++loginSerial;try { const data=await api('/api/panel/login', { password: $('pinInput').value });if(serial!==loginSerial)return;csrf=data.csrf; $('pinInput').value = ''; $('lockModal').style.display = 'none'; await loadStatus(); } catch (e) { if(serial===loginSerial)notice(e.message); } }
-async function lock() { try { await api('/api/panel/logout', {}); showLock(); } catch (e) { notice(e.message); } }
-async function changePanelPassword() {
-  const currentPassword = prompt('Current dashboard password:'); if (currentPassword === null) return;
-  const password = prompt('New dashboard password (at least 12 characters):'); if (password === null) return;
-  try { await api('/api/panel/password', { currentPassword, password }); showLock(); notice('Password updated. Please sign in again.'); } catch (e) { notice(e.message); }
+let authMode = 'login', authRecoveryMode = false, authSetupStarted = false;
+function bufferToB64url(buffer) { const bytes = new Uint8Array(buffer); let text = ''; for (const b of bytes) text += String.fromCharCode(b); return btoa(text).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, ''); }
+function b64urlToBuffer(value) { const padded = value.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((value.length + 3) % 4); const text = atob(padded); const out = new Uint8Array(text.length); for (let i = 0; i < text.length; i++) out[i] = text.charCodeAt(i); return out.buffer; }
+function publicKeyOptions(options) {
+  const copy = { ...options, challenge: b64urlToBuffer(options.challenge) };
+  if (options.user?.id) copy.user = { ...options.user, id: b64urlToBuffer(options.user.id) };
+  if (Array.isArray(options.allowCredentials)) copy.allowCredentials = options.allowCredentials.map(item => ({ ...item, id: b64urlToBuffer(item.id) }));
+  if (Array.isArray(options.excludeCredentials)) copy.excludeCredentials = options.excludeCredentials.map(item => ({ ...item, id: b64urlToBuffer(item.id) }));
+  return copy;
+}
+function setAuthError(message) { const el = $('authError'); if (!el) return; el.hidden = !message; el.textContent = message || ''; }
+function renderRecoveryList(target, codes) { if (!target) return; target.replaceChildren(...(codes || []).map(code => { const li = document.createElement('li'); li.textContent = code; return li; })); }
+function showLock() { resetSettingsDrafts();achievementPreviews.clear();loginSerial++;searchSerial++; csrf = ''; stopLoginPoll(); if(eventSource){try{eventSource.close();}catch{}eventSource=null;} if($('lockModal')){$('lockModal').hidden=false;$('lockModal').style.display='flex';} if($('securitySettings'))$('securitySettings').hidden=true; $('addAccModal').style.display = 'none'; closeAchModal();accounts=[];active=null;renderAccountsTabs([],'');renderCardFarming(null);$('gamesGrid').replaceChildren();gamesSnapshot='';$('historyList').replaceChildren();$('searchResults').replaceChildren();$('userLabel').textContent='Unlock the panel to view your account';$('connectionDetails').textContent=''; if($('pinInput'))$('pinInput').value=''; setAuthError(''); }
+function hideLock() { if($('lockModal')){$('lockModal').style.display='none';$('lockModal').hidden=true;} if($('securitySettings'))$('securitySettings').hidden=false; }
+async function refreshAuthScreen() {
+  const status = await fetch('/api/auth/status').then(r => r.json());
+  authMode = status.setupRequired ? 'setup' : 'login';
+  if ($('authTitle')) $('authTitle').textContent = status.setupRequired ? 'Protect this dashboard.' : 'Welcome back.';
+  if ($('authLead')) $('authLead').textContent = status.setupRequired ? 'Scan the QR with your authenticator app, save the recovery codes, then confirm the first 6-digit code.' : 'Sign in with a Passkey, a 6-digit authenticator code, or a recovery code.';
+  if ($('authSetupPanel')) $('authSetupPanel').hidden = !status.setupRequired;
+  if ($('authPasskeyBtn')) $('authPasskeyBtn').hidden = status.setupRequired || !status.hasPasskeys || !window.PublicKeyCredential;
+  if ($('authRecoveryToggle')) $('authRecoveryToggle').hidden = Boolean(status.setupRequired);
+  if ($('authSubmitBtn')) $('authSubmitBtn').textContent = status.setupRequired ? 'Activate protection' : (authRecoveryMode ? 'Use recovery code' : 'Sign in');
+  if ($('authCodeLabel')) $('authCodeLabel').textContent = status.setupRequired ? 'First authenticator code' : (authRecoveryMode ? 'Recovery code' : 'Authenticator code');
+  if ($('pinInput')) { $('pinInput').placeholder = authRecoveryMode && !status.setupRequired ? 'XXXXX-XXXXX' : '000000'; $('pinInput').maxLength = authRecoveryMode && !status.setupRequired ? 16 : 6; }
+  if (status.setupRequired && !authSetupStarted) {
+    authSetupStarted = true;
+    const setup = await api('/api/auth/setup/begin', {});
+    if ($('authSetupSecret')) $('authSetupSecret').textContent = setup.secret;
+    if ($('authSetupQr') && setup.qrDataUrl) { $('authSetupQr').src = setup.qrDataUrl; $('authSetupQr').hidden = false; }
+    renderRecoveryList($('authSetupRecovery'), setup.recoveryCodes);
+  }
+  return status;
+}
+async function checkAuth() { localStorage.removeItem('farmer_pin'); const serial=loginSerial,previousCsrf=csrf; try { const response=await fetch('/api/panel/session'); const data=await response.json(); if(!response.ok) throw Object.assign(new Error(data.error||'Sign in to the dashboard.'),{status:response.status}); if(serial!==loginSerial||previousCsrf!==csrf)return; csrf=data.csrf; hideLock(); await loadStatus(); await refreshSecurityPanel(); } catch { if(serial===loginSerial){ showLock(); try { await refreshAuthScreen(); } catch (e) { setAuthError(e.message); } } } }
+async function unlock() { const serial=++loginSerial;try { const code = ($('pinInput')?.value || '').trim(); const endpoint = authMode === 'setup' ? '/api/auth/setup/confirm' : (authRecoveryMode ? '/api/auth/login/recovery' : '/api/auth/login/totp'); const data=await api(endpoint, { code }); if(serial!==loginSerial)return; csrf=data.csrf; if($('pinInput'))$('pinInput').value=''; hideLock(); if (data.recoveryCodes) notice('Save these recovery codes now: ' + data.recoveryCodes.join(' ')); await loadStatus(); await refreshSecurityPanel(); } catch (e) { if(serial===loginSerial){ setAuthError(e.message); notice(e.message); } } }
+async function loginWithPasskey() {
+  const serial=++loginSerial;
+  try {
+    const begin = await api('/api/auth/webauthn/login/begin', {});
+    const cred = await navigator.credentials.get({ publicKey: publicKeyOptions(begin.publicKey) });
+    const data = await api('/api/auth/webauthn/login/finish', { challengeId: begin.challengeId, id: cred.id, clientDataJSON: bufferToB64url(cred.response.clientDataJSON), authenticatorData: bufferToB64url(cred.response.authenticatorData), signature: bufferToB64url(cred.response.signature) });
+    if(serial!==loginSerial)return; csrf=data.csrf; hideLock(); await loadStatus(); await refreshSecurityPanel();
+  } catch (e) { if(serial===loginSerial){ setAuthError(e.message); notice(e.message); } }
+}
+async function lock() { try { await api('/api/panel/logout', {}); showLock(); await refreshAuthScreen(); } catch (e) { notice(e.message); } }
+async function refreshSecurityPanel() {
+  if (!csrf || !$('securityPanel')) return;
+  try {
+    const state = await api('/api/auth/security');
+    if ($('securitySummary')) $('securitySummary').textContent = `${state.passkeys.length} Passkey(s) · ${state.recoveryRemaining} recovery code(s) left`;
+    const list = $('passkeyList');
+    if (list) {
+      list.replaceChildren(...state.passkeys.map(item => {
+        const row = document.createElement('div'); row.className = 'passkey-row';
+        const label = document.createElement('span'); label.textContent = `${item.name} · ${item.alg}`;
+        const btn = document.createElement('button'); btn.className = 'btn-clear'; btn.type = 'button'; btn.textContent = 'Remove';
+        btn.addEventListener('click', async () => { try { await api('/api/auth/webauthn/revoke', { id: item.id }); await refreshSecurityPanel(); } catch (e) { notice(e.message); } });
+        row.append(label, btn); return row;
+      }));
+    }
+  } catch {}
+}
+async function addPasskey() {
+  if (!window.PublicKeyCredential) return notice('This browser does not support Passkeys.');
+  try {
+    const name = ($('passkeyNameInput')?.value || 'Passkey').trim() || 'Passkey';
+    const begin = await api('/api/auth/webauthn/register/begin', { name });
+    const cred = await navigator.credentials.create({ publicKey: publicKeyOptions(begin.publicKey) });
+    await api('/api/auth/webauthn/register/finish', { challengeId: begin.challengeId, clientDataJSON: bufferToB64url(cred.response.clientDataJSON), attestationObject: bufferToB64url(cred.response.attestationObject) });
+    if ($('passkeyNameInput')) $('passkeyNameInput').value = '';
+    await refreshSecurityPanel();
+    notice('Passkey saved.');
+  } catch (e) { notice(e.message); }
+}
+async function regenerateRecoveryCodes() {
+  const code = prompt('Enter a current 6-digit authenticator code to regenerate recovery codes:');
+  if (code === null) return;
+  try {
+    const data = await api('/api/auth/recovery/regenerate', { code });
+    renderRecoveryList($('freshRecoveryCodes'), data.recoveryCodes);
+    if ($('freshRecoveryCodes')) $('freshRecoveryCodes').hidden = false;
+    await refreshSecurityPanel();
+    notice('New recovery codes generated. Store them offline.');
+  } catch (e) { notice(e.message); }
+}
+async function revokeAllSessions() {
+  if (!confirm('Close every dashboard session, including this browser?')) return;
+  try { await api('/api/auth/sessions/revoke-all', {}); showLock(); await refreshAuthScreen(); notice('All sessions were closed.'); } catch (e) { notice(e.message); }
 }
 async function reqAction(endpoint, body = {}) {
   if (!activeAccountId) {
@@ -843,7 +924,6 @@ function setGuestModeLayout(isGuest) {
   if ($('collisionBypassBtn')) $('collisionBypassBtn').hidden = guest;
   if ($('badgeStatus')) $('badgeStatus').hidden = guest;
   if ($('accountsBarSection')) $('accountsBarSection').hidden = guest;
-  if ($('ownerUnlockNavBtn')) $('ownerUnlockNavBtn').hidden = !guest;
   if ($('browserLogoutNavBtn')) $('browserLogoutNavBtn').hidden = guest;
   if ($('heroCarouselSection')) $('heroCarouselSection').hidden = guest;
   if ($('sessionOverviewPanel')) $('sessionOverviewPanel').hidden = guest;
@@ -4128,7 +4208,12 @@ $('searchInput').addEventListener('keydown',event=>{
     return addGame(ids.map(Number));
   }
 });
-$('pinInput').addEventListener('keydown',event=>{if(event.key==='Enter')unlock();});
+if($('pinInput'))$('pinInput').addEventListener('keydown',event=>{if(event.key==='Enter')unlock();});
+if($('authPasskeyBtn'))$('authPasskeyBtn').addEventListener('click',()=>loginWithPasskey());
+if($('authRecoveryToggle'))$('authRecoveryToggle').addEventListener('click',async()=>{authRecoveryMode=!authRecoveryMode;await refreshAuthScreen();});
+if($('addPasskeyBtn'))$('addPasskeyBtn').addEventListener('click',()=>addPasskey());
+if($('regenRecoveryBtn'))$('regenRecoveryBtn').addEventListener('click',()=>regenerateRecoveryCodes());
+if($('revokeSessionsBtn'))$('revokeSessionsBtn').addEventListener('click',()=>revokeAllSessions());
 document.addEventListener('click',event=>{if(!$('searchResults').contains(event.target)&&event.target!==$('searchInput'))$('searchResults').style.display='none';});
 setInterval(()=>{if(document.hidden||!active)return;const start=active?.sessionStartTime, count=active?.runningGames?.length||0;const seconds=start&&active.isFarming?Math.max(0,Math.floor((Date.now()-start)/1000)):0;$('timerVal').textContent=`${Math.floor(seconds/3600)}h ${Math.floor(seconds%3600/60)}m ${seconds%60}s`;$('hoursVal').textContent=(seconds/3600*count).toFixed(1)+' h';},1000);
 document.addEventListener('keydown',event=>{
@@ -4176,7 +4261,7 @@ function handleNetworkStatusChange(isOnline){
 window.addEventListener('offline',()=>handleNetworkStatusChange(false));
 window.addEventListener('online',()=>handleNetworkStatusChange(true));
 window.addEventListener('focus',()=>{if(!document.hidden)achievementLive.wake();});
-document.querySelector('[data-event-0]').addEventListener('click', function(event) { unlock(); });
+if(document.querySelector('[data-event-0]'))document.querySelector('[data-event-0]').addEventListener('click', function(event) { unlock(); });
 document.querySelector('[data-event-1]').addEventListener('click', function(event) { submitGuard(); });
 document.querySelector('[data-event-2]').addEventListener('click', function(event) { submitAddAccount(); });
 document.querySelector('[data-event-3]').addEventListener('click', function(event) { closeAddAccModal(); });
@@ -4238,8 +4323,7 @@ document.querySelector('[data-event-18]').addEventListener('click', function(eve
 document.querySelector('[data-event-19]').addEventListener('click', function(event) { toggleCards(); });
 document.querySelector('[data-event-20]').addEventListener('click', function(event) { claimFreeGames(); });
 document.querySelector('[data-event-21]').addEventListener('click', function(event) { togglePersona(); });
-document.querySelector('[data-event-22]').addEventListener('click', function(event) { changePanelPassword(); });
-document.querySelector('[data-event-23]').addEventListener('click', function(event) { lock(); });
+if(document.querySelector('[data-event-23]'))document.querySelector('[data-event-23]').addEventListener('click', function(event) { lock(); });
 document.querySelector('[data-event-24]').addEventListener('click', function(event) { togglePause(); });
 document.querySelector('[data-event-25]').addEventListener('click', function(event) { clearAll(); });
 document.querySelector('[data-event-26]').addEventListener('click', function(event) { saveCustomStatus(); });
@@ -5067,15 +5151,6 @@ for (const chip of document.querySelectorAll('.relic-quick-chip[data-relic-id]')
 if ($('btnAddAllValveRelicsQuick')) {
   $('btnAddAllValveRelicsQuick').addEventListener('click', () => {
     farmExclusiveRelics('all');
-  });
-}
-
-if ($('ownerUnlockNavBtn')) {
-  $('ownerUnlockNavBtn').addEventListener('click', () => {
-    if ($('lockModal')) {
-      $('lockModal').style.setProperty('display', 'flex', 'important');
-      $('pinInput')?.focus();
-    }
   });
 }
 

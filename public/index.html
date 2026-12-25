@@ -17,15 +17,26 @@
   <link rel="stylesheet" href="/design.css?v=70">
   <meta name="theme-color" content="#000000">
   <link rel="dns-prefetch" href="https://community.cloudflare.steamstatic.com">
-  <link rel="stylesheet" href="/style.css?v=68">
+  <link rel="stylesheet" href="/style.css?v=71">
 </head>
 <body><div id="networkStatusBanner" class="network-status-banner" role="status" aria-live="polite" hidden></div><div id="achToastContainer" class="ach-toast-container" aria-live="polite"></div><div id="notice" role="status" hidden style="position:fixed;bottom:20px;left:20px;right:20px;padding:16px;background:#182237;border:1px solid #38bdf8;border-radius:12px;z-index:2000;overflow-wrap:anywhere"></div>
-  <div id="lockModal" role="dialog" aria-modal="true" aria-label="Dashboard sign in" class="modal-overlay" style="display:none;">
-    <div class="modal-box" style="text-align:center;">
-      <span class="eyebrow">PRIVATE ACCESS</span><h2>Welcome back.</h2>
-      <p>Use your dashboard password to continue.</p>
-      <input type="password" id="pinInput" placeholder="Dashboard password" maxlength="256" style="text-align:center; letter-spacing:5px; font-size:1.3rem;">
-      <button class="btn-main" style="width:100%;" data-event-0="">Sign in</button>
+  <div id="lockModal" role="dialog" aria-modal="true" aria-label="Dashboard sign in" class="modal-overlay auth-screen">
+    <div class="modal-box auth-card">
+      <span class="eyebrow" id="authEyebrow">PRIVATE ACCESS</span>
+      <h2 id="authTitle">Welcome back.</h2>
+      <p id="authLead">Sign in with a Passkey, a 6-digit authenticator code, or a recovery code.</p>
+      <div id="authSetupPanel" hidden>
+        <p>Scan this QR with Google Authenticator, Authy or 1Password, then confirm the first 6-digit code.</p>
+        <img id="authSetupQr" class="auth-qr" alt="Authenticator QR code" hidden>
+        <p class="auth-secret-row"><span>Secret</span> <code id="authSetupSecret"></code></p>
+        <ol id="authSetupRecovery" class="auth-recovery-list"></ol>
+      </div>
+      <button class="btn-main auth-passkey-btn" id="authPasskeyBtn" type="button" hidden>Sign in with Passkey</button>
+      <label class="auth-field-label" for="pinInput" id="authCodeLabel">Authenticator code</label>
+      <input type="text" id="pinInput" inputmode="numeric" autocomplete="one-time-code" placeholder="000000" maxlength="16">
+      <button class="btn-main" style="width:100%;" id="authSubmitBtn" data-event-0="">Sign in</button>
+      <button class="btn-action-sm auth-switch-btn" id="authRecoveryToggle" type="button">Use a recovery code</button>
+      <p id="authError" class="auth-error" hidden></p>
     </div>
   </div>
 
@@ -305,7 +316,6 @@
         <option value="en">EN · English</option>
       </select>
       <button id="btnOledTheme" type="button" class="acc-pill" title="Toggle Midnight / OLED Pure Black theme" hidden>OLED: OFF</button>
-      <button id="ownerUnlockNavBtn" type="button" class="acc-pill" title="Desbloquear cuenta principal del propietario con contraseña del panel">🔑 Propietario</button>
       <button id="browserLogoutNavBtn" type="button" class="acc-pill" title="Cerrar sesión en este navegador (el bot sigue activo en la nube)" hidden>🔒 Salir</button>
       <button id="btnStreamerMode" type="button" class="acc-pill" title="Hide SteamID and account names on screen" hidden>Streamer Mode: OFF</button>
       <span id="localBridgeBadge" class="acc-pill local-bridge-badge offline" hidden>⚪ Local Bridge: Offline</span>
@@ -373,10 +383,14 @@
         <button class="btn-main session-play" id="playBtn" data-event-24="">Resume / Play Now</button>
         <button class="btn-purple" id="cardsBtn" data-event-19="">Cards: OFF</button>
         <button class="btn-action-sm" id="personaBtn" data-event-21="">Mode: Online</button>
-        <button class="btn-action-sm" data-event-23="" hidden>Lock panel</button>
+        <button class="btn-action-sm" data-event-23="">Lock panel</button>
         <div class="badge-status" id="badgeStatus"><span class="dot"></span> <span id="statusText">Active</span></div>
       </div>
     </header>
+
+    <details id="securitySettings" class="advanced-settings security-settings" hidden><summary>Security</summary>
+      <section class="ach-impact-review" id="securityPanel"><h3>Security</h3><p id="securitySummary">Passkeys, authenticator codes and recovery codes protect this dashboard.</p><div id="passkeyList" class="passkey-list"></div><div class="auth-security-actions"><input type="text" id="passkeyNameInput" maxlength="64" placeholder="Device name, e.g. Mi PC"><button class="btn-main" id="addPasskeyBtn" type="button">Add Passkey</button><button class="btn-action-sm" id="regenRecoveryBtn" type="button">Regenerate recovery codes</button><button class="btn-clear" id="revokeSessionsBtn" type="button">Close every session</button></div><ol id="freshRecoveryCodes" class="auth-recovery-list" hidden></ol></section>
+    </details>
 
     <!-- Galería Deslizante de Juegos Activos y Destacados -->
     <section id="heroCarouselSection" class="hero-carousel-section" aria-label="Juegos destacados en curso">
@@ -459,7 +473,7 @@
       </div></details>
 
       <details class="advanced-settings"><summary>Advanced settings <span>Status, notifications &amp; schedules</span></summary>
-        <section class="ach-impact-review"><h3>Free licenses & daily points</h3><div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:8px;"><button class="btn-action-sm" data-event-22="" hidden>Change password</button><button class="btn-action-sm" data-event-20="">Claim supported free games</button><button class="btn-main" id="runDiscoveryQueueBtn" type="button" data-i18n="exploreQueueBtn" hidden>Explore Discovery Queue (3x)</button><button class="btn-action-sm" id="claimDailyPointsBtn" type="button" data-i18n="claimDailyPointsBtn">Claim Daily Points</button><label style="display:none;"><input type="checkbox" id="autoDiscoveryQueueToggle"> Daily Auto-Queue</label></div><p id="discoveryQueueStatus">Claim free licenses or daily rewards.</p></section>
+        <section class="ach-impact-review"><h3>Free licenses & daily points</h3><div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:8px;"><button class="btn-action-sm" data-event-20="">Claim supported free games</button><button class="btn-main" id="runDiscoveryQueueBtn" type="button" data-i18n="exploreQueueBtn" hidden>Explore Discovery Queue (3x)</button><button class="btn-action-sm" id="claimDailyPointsBtn" type="button" data-i18n="claimDailyPointsBtn">Claim Daily Points</button><label style="display:none;"><input type="checkbox" id="autoDiscoveryQueueToggle"> Daily Auto-Queue</label></div><p id="discoveryQueueStatus">Claim free licenses or daily rewards.</p></section>
         <section class="ach-impact-review"><h3>Server resources</h3><p id="resourceUsage">Checking server memory…</p><small>Server process memory, not your browser's.</small></section>
         <section class="ach-impact-review"><h3>Change history</h3><p id="historyStorage">Checking history storage…</p><button id="historyRefresh" class="btn-action-sm">Refresh history</button><div id="historyList"></div><small>Last 100 recorded attempts.</small></section>
         <div class="tools-grid">
@@ -1005,6 +1019,6 @@
   <script src="/achievement-availability.js?v=68" defer></script>
   <script src="/draft-settings.js?v=68" defer></script>
   <script src="/achievement-live.js?v=68" defer></script>
-  <script src="/app.js?v=68" defer></script>
+  <script src="/app.js?v=71" defer></script>
 </body>
 </html>

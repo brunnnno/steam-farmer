@@ -17,7 +17,8 @@ const { writeGameStats } = require('../lib/steam-protocol');
 const { AppState } = require('../lib/app-state');
 const { safeSteamFetch } = require('../lib/rea-overwatch-2003');
 
-const PASSWORD = 'panel-test-password-123';
+const { totp } = require('../lib/panel-auth');
+const TOTP_SECRET = 'JBSWY3DPEHPK3PXP';
 const TOKEN_EXPIRY = Math.floor(Date.now() / 1000) + 86400 * 30;
 function token() {
   return `test.${Buffer.from(JSON.stringify({ iss: 'steam', sub: '76561198000000001', aud: ['client', 'web'], exp: TOKEN_EXPIRY })).toString('base64url')}.signature`;
@@ -37,16 +38,14 @@ class FakeLogin extends EventEmitter {
 async function fixture(t, config = {}) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'sf-fix-'));
   atomicWrite(path.join(directory, 'config.json'), { timezone: 'UTC', accounts: [], discordWebhook: '', ...config });
-  const prev = process.env.PANEL_PASSWORD; process.env.PANEL_PASSWORD = PASSWORD;
-  const app = createApp({ directory, silent: true, connect: false, SteamUser: FakeUser, LoginSession: FakeLogin });
-  if (prev === undefined) delete process.env.PANEL_PASSWORD; else process.env.PANEL_PASSWORD = prev;
+  const app = createApp({ directory, silent: true, connect: false, SteamUser: FakeUser, LoginSession: FakeLogin, panelTotpSecret: TOTP_SECRET });
   await new Promise(resolve => app.server.listen(0, '127.0.0.1', resolve));
   t.after(async () => { await app.close(); fs.rmSync(directory, { recursive: true, force: true }); });
   return { app, base: `http://127.0.0.1:${app.server.address().port}` };
 }
 function cookies(res) { return (res.headers.get('set-cookie') || '').split(',').map(v => v.split(';')[0].trim()).filter(Boolean).join('; '); }
 async function session(base) {
-  const res = await fetch(base + '/api/panel/session');
+  const res = await fetch(base + '/api/auth/login/totp', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: totp(TOTP_SECRET) }) });
   return { cookie: cookies(res), csrf: (await res.json()).csrf, res };
 }
 function kv(obj) {
@@ -69,22 +68,24 @@ test('forged sf_owned cookies signed with the old object key are rejected', asyn
   const payload = Buffer.from(JSON.stringify({ ids: ['victim-acc'], adm: true })).toString('base64url');
   const sig = crypto.createHmac('sha256', key).update(payload).digest('base64url');
   const res = await fetch(f.base + '/api/panel/session', { headers: { Cookie: `sf_owned=${payload}.${sig}` } });
-  const data = await res.json();
-  assert.equal(data.isAdmin, false);
+  assert.equal(res.status, 401);
+  const status = await fetch(f.base + '/api/status', { headers: { Cookie: `sf_owned=${payload}.${sig}` } });
+  assert.equal(status.status, 401);
 });
 
-test('guest sessions cannot read or control another tenant through cluster routes', async t => {
+test('unauthenticated cluster routes stay fail-closed and the owner can pause every account', async t => {
   const f = await fixture(t, { accounts: [
     { id: 'a1', name: 'One', games: [220], gameNames: {}, paused: false },
     { id: 'a2', name: 'Two', games: [440], gameNames: {}, paused: false }
   ] });
-  const guest = await session(f.base);
-  const status = await fetch(f.base + '/api/cluster/status', { headers: { Cookie: guest.cookie } });
+  assert.equal((await fetch(f.base + '/api/cluster/status')).status, 401);
+  const owner = await session(f.base);
+  const status = await fetch(f.base + '/api/cluster/status', { headers: { Cookie: owner.cookie } });
   const body = await status.json();
-  assert.equal(body.totalAccounts, 0);
-  const action = await fetch(f.base + '/api/cluster/action', { method: 'POST', headers: { Cookie: guest.cookie, 'Content-Type': 'application/json', 'X-CSRF-Token': guest.csrf }, body: JSON.stringify({ action: 'pause_all' }) });
+  assert.equal(body.totalAccounts, 2);
+  const action = await fetch(f.base + '/api/cluster/action', { method: 'POST', headers: { Cookie: owner.cookie, 'Content-Type': 'application/json', 'X-CSRF-Token': owner.csrf }, body: JSON.stringify({ action: 'pause_all' }) });
   assert.equal(action.status, 200);
-  assert.equal(f.app.cfg.accounts.every(a => !a.paused), true);
+  assert.equal(f.app.cfg.accounts.every(a => a.paused), true);
 });
 
 test('login attempts stay bound to the creating session', async t => {
@@ -97,47 +98,45 @@ test('login attempts stay bound to the creating session', async t => {
   assert.equal(stolen.status, 404);
 });
 
-test('re-login with a foreign accountId is rejected', async t => {
+test('unauthenticated Steam re-login is rejected and the owner can target a saved account', async t => {
   const f = await fixture(t, { accounts: [{ id: 'victim-acc', name: 'Victim', games: [], gameNames: {} }] });
-  const guest = await session(f.base);
-  const start = await fetch(f.base + '/api/steam/login', { method: 'POST', headers: { Cookie: guest.cookie, 'Content-Type': 'application/json', 'X-CSRF-Token': guest.csrf }, body: JSON.stringify({ user: 'attacker', password: 'x', accountId: 'victim-acc' }) });
-  assert.equal(start.status, 404);
+  const closed = await fetch(f.base + '/api/steam/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user: 'attacker', password: 'x', accountId: 'victim-acc' }) });
+  assert.equal(closed.status, 401);
+  const owner = await session(f.base);
+  const start = await fetch(f.base + '/api/steam/login', { method: 'POST', headers: { Cookie: owner.cookie, 'Content-Type': 'application/json', 'X-CSRF-Token': owner.csrf }, body: JSON.stringify({ user: 'attacker', password: 'x', accountId: 'victim-acc' }) });
+  assert.equal(start.status, 200);
 });
 
-test('unowned account probes return 404 instead of 403', async t => {
+test('missing accounts return 404 and unauthenticated probes stay closed', async t => {
   const f = await fixture(t, { accounts: [{ id: 'owned-by-other', name: 'Other', games: [], gameNames: {} }] });
-  const guest = await session(f.base);
-  const missing = await fetch(f.base + '/api/achievements?accountId=does-not-exist&appid=550', { headers: { Cookie: guest.cookie } });
-  const hidden = await fetch(f.base + '/api/achievements?accountId=owned-by-other&appid=550', { headers: { Cookie: guest.cookie } });
+  assert.equal((await fetch(f.base + '/api/achievements?accountId=owned-by-other&appid=550')).status, 401);
+  const owner = await session(f.base);
+  const missing = await fetch(f.base + '/api/achievements?accountId=does-not-exist&appid=550', { headers: { Cookie: owner.cookie } });
   assert.equal(missing.status, 404);
-  assert.equal(hidden.status, 404);
-  const status = await fetch(f.base + '/api/status', { headers: { Cookie: guest.cookie } });
+  const status = await fetch(f.base + '/api/status', { headers: { Cookie: owner.cookie } });
   const payload = await status.json();
-  assert.equal(payload.totalServerAccounts, undefined);
+  assert.equal(payload.totalServerAccounts, 1);
 });
 
-test('guest cannot change the global webhook or shared timezone', async t => {
+test('unauthenticated callers cannot change the webhook or timezone; the owner can', async t => {
   const f = await fixture(t, { accounts: [{ id: 'mine', name: 'Mine', games: [], gameNames: {} }] });
-  const guest = await session(f.base);
-  const tokenCookie = guest.cookie.match(/sf_session=([a-f0-9]{64})/)[1];
-  f.app.sessions.get(tokenCookie).ownedAccounts.add('mine');
-  const webhook = await fetch(f.base + '/api/set-webhook', { method: 'POST', headers: { Cookie: guest.cookie, 'Content-Type': 'application/json', 'X-CSRF-Token': guest.csrf }, body: JSON.stringify({ webhook: 'https://discord.com/api/webhooks/123456789012345678/abcdefghijklmnopqrstuvwxyz' }) });
-  assert.equal(webhook.status, 403);
-  const sleep = await fetch(f.base + '/api/set-sleep', { method: 'POST', headers: { Cookie: guest.cookie, 'Content-Type': 'application/json', 'X-CSRF-Token': guest.csrf }, body: JSON.stringify({ accountId: 'mine', enabled: true, start: 1, end: 2, timezone: 'Pacific/Auckland' }) });
-  assert.equal(sleep.status, 403);
-  assert.equal(f.app.cfg.timezone, 'UTC');
+  const closed = await fetch(f.base + '/api/set-webhook', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ webhook: 'https://discord.com/api/webhooks/123456789012345678/abcdefghijklmnopqrstuvwxyz' }) });
+  assert.equal(closed.status, 401);
+  const owner = await session(f.base);
+  const webhook = await fetch(f.base + '/api/set-webhook', { method: 'POST', headers: { Cookie: owner.cookie, 'Content-Type': 'application/json', 'X-CSRF-Token': owner.csrf }, body: JSON.stringify({ webhook: '' }) });
+  assert.equal(webhook.status, 200);
+  const sleep = await fetch(f.base + '/api/set-sleep', { method: 'POST', headers: { Cookie: owner.cookie, 'Content-Type': 'application/json', 'X-CSRF-Token': owner.csrf }, body: JSON.stringify({ accountId: 'mine', enabled: true, start: 1, end: 2, timezone: 'Pacific/Auckland' }) });
+  assert.equal(sleep.status, 200);
+  assert.equal(f.app.cfg.timezone, 'Pacific/Auckland');
 });
 
-test('cards rescan is routed and SSE rejects a foreign account id', async t => {
+test('cards rescan is routed and SSE stays fail-closed without a session', async t => {
   const f = await fixture(t, { accounts: [{ id: 'foreign', name: 'F', games: [], gameNames: {} }] });
-  const login = await fetch(f.base + '/api/panel/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: PASSWORD }) });
-  const adminCookie = cookies(login);
-  const csrf = (await login.json()).csrf;
-  const rescan = await fetch(f.base + '/api/cards/rescan', { method: 'POST', headers: { Cookie: adminCookie, 'Content-Type': 'application/json', 'X-CSRF-Token': csrf }, body: JSON.stringify({ accountId: 'foreign' }) });
+  const owner = await session(f.base);
+  const rescan = await fetch(f.base + '/api/cards/rescan', { method: 'POST', headers: { Cookie: owner.cookie, 'Content-Type': 'application/json', 'X-CSRF-Token': owner.csrf }, body: JSON.stringify({ accountId: 'foreign' }) });
   assert.notEqual(rescan.status, 404);
-  const guest = await session(f.base);
-  const sse = await fetch(f.base + '/api/events?account=foreign&once=1', { headers: { Cookie: guest.cookie } });
-  assert.match(await sse.text(), /no_bot/);
+  const sse = await fetch(f.base + '/api/events?account=foreign&once=1');
+  assert.equal(sse.status, 401);
 });
 
 test('bulk verification rejects unexpected stats and rejected writes', () => {

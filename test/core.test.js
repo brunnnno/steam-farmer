@@ -371,7 +371,7 @@ test('standard readers do not arbitrarily match duplicate global titles or inval
 const {test}=require('node:test');const assert=require('node:assert/strict');const crypto=require('node:crypto');
 const {AppState}=require('../lib/app-state');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
-const {createPersistentApp}=require('../bot');const {atomicWrite,verifyPassword}=require('../lib/core');
+const {createPersistentApp}=require('../bot');const {atomicWrite}=require('../lib/core');const {totp}=require('../lib/panel-auth');
 function fake(){let row;return {query:async(sql,args)=>{if(sql.startsWith('SELECT'))return {rows:row?[structuredClone(row)]:[]};if(sql.startsWith('INSERT')){if(row)return {rowCount:0,rows:[]};row={version:1,encrypted:args[1]};return {rowCount:1,rows:[{version:1}]};}if(row.version!==args[2])return {rowCount:0,rows:[]};row={version:row.version+1,encrypted:args[1]};return {rowCount:1,rows:[{version:row.version}]};},end:async()=>{},peek:()=>row};}
 const key=()=>crypto.randomBytes(32).toString('base64');
 test('encrypted configuration and sessions restore independently of local files',async()=>{const pool=fake(),secret=key(),a=new AppState({pool,key:secret});assert.equal(await a.load(),null);a.save({accounts:[{id:'x',paused:true,games:[220]}],panelAuth:{hash:'private-hash'}},{records:{x:{}},get:()=> 'private-token'});await a.flush();assert.ok(!JSON.stringify(pool.peek()).includes('private-token'));assert.ok(!JSON.stringify(pool.peek()).includes('private-hash'));const b=new AppState({pool,key:secret});const restored=await b.load();assert.equal(restored.config.accounts[0].paused,true);assert.equal(restored.tokens.x,'private-token');assert.equal(b.status().restored,true);await b.close();await a.close();});
@@ -381,15 +381,14 @@ test('database failure is sticky; queued changes cannot fall back to local succe
 test('slow database saves coalesce to one in-flight and one latest encrypted state',async()=>{const base=fake();let release,calls=0;const gate=new Promise(r=>release=r),pool={...base,query:async(...args)=>{calls++;if(calls===1)await gate;return base.query(...args)}};const a=new AppState({pool,key:key()}),vault={records:{}};for(let n=0;n<1000;n++)a.save({accounts:[],latest:n},vault);assert.equal(calls,1);assert.ok(a.nextEncrypted);release();await a.flush();assert.equal(calls,2);assert.equal((await new AppState({pool,key:a.key.toString('base64')}).load()).config.latest,999);await a.close();});
 test('bootstrap restores settings, pause, panel hash and token into a completely fresh directory',async()=>{
   const pool=fake(),secret=key(),dirs=[fs.mkdtempSync(path.join(os.tmpdir(),'memory-first-')),fs.mkdtempSync(path.join(os.tmpdir(),'memory-restart-'))];
-  const previous=process.env.PANEL_PASSWORD;process.env.PANEL_PASSWORD='persistent-panel-test-password';let a,b;
+  let a,b;
   try{
     atomicWrite(path.join(dirs[0],'config.json'),{accounts:[{id:'extra',user:'owner',name:'Owner',games:[220],paused:true,customStatus:'saved status',sleepMode:{enabled:true,start:23,end:7}}],timezone:'America/Montevideo'});
-    a=await createPersistentApp({directory:dirs[0],silent:true,connect:false,persistence:new AppState({pool,key:secret})});
-    a.vault.set('extra','private-restored-session');await a.persistence.flush();const checkpoint=a.cfg.persistenceCheckpoint;await a.close();a=null;
-    process.env.PANEL_PASSWORD='different-environment-password';
-    b=await createPersistentApp({directory:dirs[1],silent:true,connect:false,persistence:new AppState({pool,key:secret})});
-    assert.equal(b.cfg.persistenceCheckpoint,checkpoint);assert.deepEqual(b.cfg.accounts[0].games,[220]);assert.equal(b.states.get('extra').isPaused,true);assert.equal(b.cfg.accounts[0].customStatus,'saved status');assert.equal(b.vault.get('extra'),'private-restored-session');assert.ok(verifyPassword('persistent-panel-test-password',b.cfg.panelAuth));assert.ok(!verifyPassword(process.env.PANEL_PASSWORD,b.cfg.panelAuth));assert.equal(b.clients.size,0);
-  }finally{await a?.close();await b?.close();if(previous===undefined)delete process.env.PANEL_PASSWORD;else process.env.PANEL_PASSWORD=previous;for(const dir of dirs)fs.rmSync(dir,{recursive:true,force:true});}
+    a=await createPersistentApp({directory:dirs[0],silent:true,connect:false,panelTotpSecret:'',persistence:new AppState({pool,key:secret})});
+    a.vault.set('panel-totp','JBSWY3DPEHPK3PXP');a.cfg.panelSecurity.enrolled=true;a.cfg.panelSecurity.totpSource='vault';a.vault.set('extra','private-restored-session');await a.persistence.flush();const checkpoint=a.cfg.persistenceCheckpoint;await a.close();a=null;
+    b=await createPersistentApp({directory:dirs[1],silent:true,connect:false,panelTotpSecret:'MFRGGZDFMZTWQ2LK',persistence:new AppState({pool,key:secret})});
+    assert.equal(b.cfg.persistenceCheckpoint,checkpoint);assert.deepEqual(b.cfg.accounts[0].games,[220]);assert.equal(b.states.get('extra').isPaused,true);assert.equal(b.cfg.accounts[0].customStatus,'saved status');assert.equal(b.vault.get('extra'),'private-restored-session');assert.equal(b.vault.get('panel-totp'),'JBSWY3DPEHPK3PXP');assert.equal(b.cfg.panelSecurity.enrolled,true);assert.equal(b.clients.size,0);
+  }finally{await a?.close();await b?.close();for(const dir of dirs)fs.rmSync(dir,{recursive:true,force:true});}
 });
 
 })();
@@ -794,7 +793,8 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {EventEmitter}=require('node:events');
 const {createApp}=require('../bot');
 
-const account='76561198000000001',password='local-confirmation-test-password';
+const account='76561198000000001',totpSecret='JBSWY3DPEHPK3PXP';
+const {totp}=require('../lib/panel-auth');
 class FakeSteam extends EventEmitter {
   constructor(){super();this.steamID={toString:()=>account};this.playingState={blocked:false};}
   _send(){assert.fail('Real Steam transport is forbidden in these tests.');}
@@ -821,17 +821,17 @@ async function fixture(t,{kind='individual',revokeBeforeReserve=false,revokeAfte
     return {...evidence,outcome:'confirmed',after:true,message:'Synthetic confirmed result.'};
   };
   const persistence=revokeDuringFinalFlush?{available:true,assert(){},save(){},flush:async()=>{await new Promise(resolve=>setImmediate(resolve));if(calls.reservations)app.sessions.clear();}}:undefined;
-  const previous={PANEL_PASSWORD:process.env.PANEL_PASSWORD,STEAM_REFRESH_TOKEN:process.env.STEAM_REFRESH_TOKEN,STEAM_ACCOUNT_ID:process.env.STEAM_ACCOUNT_ID};
-  process.env.PANEL_PASSWORD=password;process.env.STEAM_ACCOUNT_ID='main';
+  const previous={STEAM_REFRESH_TOKEN:process.env.STEAM_REFRESH_TOKEN,STEAM_ACCOUNT_ID:process.env.STEAM_ACCOUNT_ID};
+  process.env.STEAM_ACCOUNT_ID='main';
   process.env.STEAM_REFRESH_TOKEN=`test.${Buffer.from(JSON.stringify({iss:'steam',sub:account,aud:['client'],exp:Math.floor(Date.now()/1000)+3600})).toString('base64url')}.synthetic`;
   try{
-    app=createApp({directory,silent:true,connect:false,persistence,config:{timezone:'America/Montevideo',accounts:[{id:'main',name:'Main',games:[]}]},achievementJournal:journal,SteamUser:FakeSteam,
+    app=createApp({directory,silent:true,connect:false,persistence,panelTotpSecret:totpSecret,config:{timezone:'America/Montevideo',accounts:[{id:'main',name:'Main',games:[]}]},achievementJournal:journal,SteamUser:FakeSteam,
       individualWriter:async(_,id,apiname,options)=>write(options),experimentWriter:async(_,options)=>write(options)});
   }finally{for(const[name,value]of Object.entries(previous))if(value===undefined)delete process.env[name];else process.env[name]=value;}
   t.after(async()=>{await app.close();fs.rmSync(directory,{recursive:true,force:true});});
   await new Promise(resolve=>app.server.listen(0,'127.0.0.1',resolve));
   const base=`http://127.0.0.1:${app.server.address().port}`;
-  const login=await fetch(base+'/api/panel/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password})});
+  const login=await fetch(base+'/api/auth/login/totp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:totp(totpSecret)})});
   assert.equal(login.status,200);const csrf=(await login.json()).csrf,cookie=login.headers.get('set-cookie').split(';')[0];
   Object.assign(app.states.get('main'),{connected:true,tokenAccountMatches:true,steamId64:account});app.clients.set('main',new FakeSteam());
   const route=kind==='experiment'?'/api/achievement-experiment':'/api/achievement/unlock';
