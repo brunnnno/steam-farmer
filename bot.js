@@ -148,6 +148,8 @@ function createApp(options = {}) {
   cfg.panelSecurity.userHandle ||= panelAuth.b64url(crypto.randomBytes(16));
   const envTotpSecret = String(options.panelTotpSecret ?? process.env.PANEL_TOTP_SECRET ?? '').trim();
   const envRecoveryKey = String(options.panelRecoveryKey ?? process.env.PANEL_RECOVERY_KEY ?? '').trim();
+  const envSetupKey = String(options.panelSetupKey ?? process.env.PANEL_SETUP_KEY ?? '').trim();
+  if (envSetupKey && envSetupKey.length < 12) throw new Error('PANEL_SETUP_KEY must contain at least 12 characters.');
   if (envTotpSecret) {
     try { panelAuth.decodeBase32(envTotpSecret); } catch { throw new Error('PANEL_TOTP_SECRET must be a valid Base32 authenticator secret.'); }
     cfg.panelSecurity.enrolled = true;
@@ -159,6 +161,7 @@ function createApp(options = {}) {
     cfg.panelSecurity.enrolled = false;
   }
   const pendingSetup = { current: null };
+  if (!panelEnrolled()) currentSetupKey();
   const webauthnChallenges = new Map();
   const authLockout = panelAuth.createLockout();
   const sessionSecret = panelAuth.sessionSecretFrom(vault.key, cfg.panelSecurity.userHandle);
@@ -169,10 +172,37 @@ function createApp(options = {}) {
   function panelEnrolled() {
     return Boolean(cfg.panelSecurity.enrolled && currentTotpSecret());
   }
+  function currentSetupKey() {
+    if (panelEnrolled()) return '';
+    if (envSetupKey) return envSetupKey;
+    let stored = vault.get('panel-setup-key');
+    if (!stored) {
+      stored = crypto.randomBytes(18).toString('base64url');
+      vault.set('panel-setup-key', stored);
+      try { fs.writeFileSync(path.join(directory, 'panel-setup-key.txt'), stored + '\n', { mode: 0o600 }); } catch {}
+      if (!options.silent) console.log('Dashboard setup key saved locally. Enter it on the first visit to enroll this panel.');
+    }
+    return stored;
+  }
+  function safeEqualText(left, right) {
+    const a = Buffer.from(String(left || ''));
+    const b = Buffer.from(String(right || ''));
+    if (!a.length || a.length !== b.length) return false;
+    return crypto.timingSafeEqual(a, b);
+  }
+  function consumeTotp(secret, code) {
+    const counter = panelAuth.verifyTotpCounter(secret, String(code || ''));
+    if (counter === null) return false;
+    const last = Number(cfg.panelSecurity.lastTotpCounter) || 0;
+    if (counter <= last) return false;
+    cfg.panelSecurity.lastTotpCounter = counter;
+    return true;
+  }
   function publicSecurityState() {
     return {
       enrolled: panelEnrolled(),
       setupRequired: !panelEnrolled(),
+      setupKeyRequired: !panelEnrolled(),
       hasPasskeys: cfg.panelSecurity.passkeys.length > 0,
       passkeys: cfg.panelSecurity.passkeys.map(panelAuth.publicPasskey),
       recoveryRemaining: cfg.panelSecurity.recovery.filter(item => item && !item.used).length,
@@ -497,7 +527,7 @@ function createApp(options = {}) {
   const percentageCache=new ResultCache({maxBytes:256*1024,maxEntries:16,ttl:3600000}),percentagePending=new Map();
   const livePlayersCache=new ResultCache({maxBytes:32*1024,maxEntries:64,ttl:20000}),livePlayersPending=new Map();
   const searchCache=new ResultCache({maxBytes:64*1024,maxEntries:32,ttl:30000}),searchPending=new Map();
-const staticFiles = new Map(Object.entries({ '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/achievement-live.js': ['achievement-live.js','text/javascript'], '/draft-settings.js': ['draft-settings.js','text/javascript'], '/achievement-availability.js': ['achievement-availability.js', 'text/javascript'], '/achievement-rarity.js': ['achievement-rarity.js', 'text/javascript'], '/manifest.json': ['manifest.json', 'application/json'], '/sw.js': ['sw.js', 'text/javascript'], '/i18n-phrases.js': ['i18n-phrases.js', 'text/javascript'], '/i18n-dom.js': ['i18n-dom.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'], '/design.css': ['design.css', 'text/css'], '/logo.svg': ['logo.svg', 'image/svg+xml'], '/favicon.ico': ['logo.svg', 'image/svg+xml'] }).map(([route, [file, type]]) => {
+const staticFiles = new Map(Object.entries({ '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/motion.js': ['motion.js', 'text/javascript'], '/achievement-live.js': ['achievement-live.js','text/javascript'], '/draft-settings.js': ['draft-settings.js','text/javascript'], '/achievement-availability.js': ['achievement-availability.js', 'text/javascript'], '/achievement-rarity.js': ['achievement-rarity.js', 'text/javascript'], '/manifest.json': ['manifest.json', 'application/json'], '/sw.js': ['sw.js', 'text/javascript'], '/i18n-phrases.js': ['i18n-phrases.js', 'text/javascript'], '/i18n-dom.js': ['i18n-dom.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'], '/design.css': ['design.css', 'text/css'], '/logo.svg': ['logo.svg', 'image/svg+xml'], '/favicon.ico': ['logo.svg', 'image/svg+xml'], '/motion-reel.webm': ['motion-reel.webm', 'video/webm'] }).map(([route, [file, type]]) => {
     const body = fs.readFileSync(path.join(__dirname, 'public', file));
     return [route, packStaticAsset(body, type)];
   }));
@@ -1066,8 +1096,38 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
     if(rates.size>2048){for(const [k,v]of rates)if(v.until<=now)rates.delete(k);if(rates.size>2048){rates.delete(key);throw fail('The server is receiving too many requests.',429);}}
     if (++r.count > limit) throw fail('Too many requests. Please wait a moment.', 429);
   }
+  const trustProxy = Boolean(process.env.PUBLIC_ORIGIN || process.env.RENDER_EXTERNAL_URL || process.env.RENDER || process.env.TRUST_PROXY === '1');
+  function clientIp(req) {
+    if (trustProxy) {
+      const forwarded = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+      if (forwarded) return forwarded.slice(0, 64);
+    }
+    return req.socket.remoteAddress;
+  }
   function requestSecure(req) {
-    return Boolean(origin?.startsWith('https:') || req.headers['x-forwarded-proto'] === 'https');
+    if (origin?.startsWith('https:')) return true;
+    return Boolean(trustProxy && req.headers['x-forwarded-proto'] === 'https');
+  }
+  function setupCookie(id, secure) {
+    const value = id ? `${id}.${panelAuth.signSessionToken(id, sessionSecret, 0)}` : '';
+    return `sf_setup=${value}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${id ? 600 : 0}${secure ? '; Secure' : ''}`;
+  }
+  function parseSetupCookie(header) {
+    const match = String(header || '').match(/(?:^|;\s*)sf_setup=([a-f0-9]{32})\.([A-Za-z0-9_-]+)(?:;|$)/);
+    if (!match) return null;
+    const expected = panelAuth.signSessionToken(match[1], sessionSecret, 0);
+    const a = Buffer.from(match[2]);
+    const b = Buffer.from(expected);
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+    return match[1];
+  }
+  function assertSetupKey(submitted, ip) {
+    authLockout.assert(ip);
+    if (!safeEqualText(String(submitted || '').trim(), currentSetupKey())) {
+      authLockout.fail(ip);
+      authLockout.assert(ip);
+      throw fail('The setup key is incorrect.', 401);
+    }
   }
   function relyingParty(req) {
     const expected = origin || `http://${req.headers.host}`;
@@ -1295,7 +1355,8 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
     res._forceGzip = req.headers['x-accept-gzip'] === '1';
     let releaseResource;
     res.setHeader('Cache-Control', 'no-store'); res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('X-Frame-Options', 'DENY'); res.setHeader('Referrer-Policy', 'no-referrer');
-    res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https: data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+    res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https: data:; media-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
     try {
       const url = new URL(req.url, 'http://localhost');
       // Public liveness probe: exposes no Steam account data; Render probes may use an internal Host.
@@ -1305,7 +1366,7 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
       }
       // Public GET pages may be reached from bookmarks, search engines or external links.
       // All API requests and mutations continue to enforce origin/Fetch Metadata checks.
-      checkOrigin(req, req.method === 'GET' && ['/', '/app.js', '/achievement-live.js', '/draft-settings.js', '/achievement-availability.js', '/achievement-rarity.js', '/manifest.json', '/sw.js', '/i18n-phrases.js', '/i18n-dom.js', '/style.css', '/design.css', '/logo.svg', '/favicon.ico'].includes(url.pathname));
+      checkOrigin(req, req.method === 'GET' && ['/', '/app.js', '/motion.js', '/achievement-live.js', '/draft-settings.js', '/achievement-availability.js', '/achievement-rarity.js', '/manifest.json', '/sw.js', '/i18n-phrases.js', '/i18n-dom.js', '/style.css', '/design.css', '/logo.svg', '/favicon.ico', '/motion-reel.webm'].includes(url.pathname));
       if (!['GET', 'POST'].includes(req.method)) throw fail('Method not allowed.', 405);
       if (!url.pathname.startsWith('/api/')) {
         if (req.method !== 'GET') throw fail('Route not found.', 404);
@@ -1313,11 +1374,11 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
         const selected = selectStaticPayload(item, req);
         res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate'); res.setHeader('ETag', selected.etag); res.setHeader('Vary', 'Accept-Encoding');
         if (matchesEtag(req.headers['if-none-match'], [selected.etag, item.etag, item.etagGzip, item.etagBr])) { res.writeHead(304); return res.end(); }
-        const headers = { 'Content-Type': item.type + '; charset=utf-8' };
+        const headers = { 'Content-Type': item.type.startsWith('video/') ? item.type : item.type + '; charset=utf-8' };
         if (selected.encoding) headers['Content-Encoding'] = selected.encoding;
         res.writeHead(200, headers); return res.end(selected.body);
       }
-      const ip = req.socket.remoteAddress; rate(`api:${ip}`, 180);
+      const ip = clientIp(req); rate(`api:${ip}`, 180);
       if(req.method==='POST')await persistence?.flush();
       if (url.pathname === '/api/auth/status' && req.method === 'GET') {
         let authenticated = false, csrf = '';
@@ -1327,43 +1388,55 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
       if (url.pathname === '/api/auth/setup/begin' && req.method === 'POST') {
         if (panelEnrolled()) throw fail('The dashboard is already enrolled.', 409);
         rate(`panel-setup:${ip}`, 8, 10 * 60000);
-        await readBody(req);
+        const data = await readBody(req);
+        assertSetupKey(data.setupKey, ip);
         const secret = panelAuth.generateTotpSecret();
         const recoveryCodes = panelAuth.generateRecoveryCodes();
-        pendingSetup.current = { secret, recoveryCodes, expires: Date.now() + 10 * 60000 };
+        const setupId = crypto.randomBytes(16).toString('hex');
+        pendingSetup.current = { id: setupId, secret, recoveryCodes, expires: Date.now() + 10 * 60000 };
         const uri = panelAuth.otpauthUri(secret);
         const qr = generateQrSvg(uri, { pixelSize: 220 });
+        res.setHeader('Set-Cookie', setupCookie(setupId, requestSecure(req)));
+        authLockout.succeed(ip);
         return json(res, 200, { secret, otpauth: uri, qrDataUrl: qr.dataUrl, recoveryCodes });
       }
       if (url.pathname === '/api/auth/setup/confirm' && req.method === 'POST') {
         if (panelEnrolled()) throw fail('The dashboard is already enrolled.', 409);
         authLockout.assert(ip);
         const data = await readBody(req);
+        assertSetupKey(data.setupKey, ip);
         const pending = pendingSetup.current;
-        if (!pending || pending.expires <= Date.now()) throw fail('Start the security setup again.', 409);
-        if (!panelAuth.verifyTotp(pending.secret, String(data.code || ''))) {
+        const setupId = parseSetupCookie(req.headers.cookie);
+        if (!pending || pending.expires <= Date.now() || !setupId || setupId !== pending.id) throw fail('Start the security setup again.', 409);
+        if (!consumeTotp(pending.secret, data.code)) {
           authLockout.fail(ip);
           authLockout.assert(ip);
           throw fail('The authenticator code is incorrect.', 401);
         }
         vault.set('panel-totp', pending.secret);
+        try { vault.remove('panel-setup-key'); } catch {}
+        try { fs.unlinkSync(path.join(directory, 'panel-setup-key.txt')); } catch {}
         cfg.panelSecurity.enrolled = true;
         cfg.panelSecurity.totpSource = 'vault';
         cfg.panelSecurity.recovery = panelAuth.hashRecoveryCodes(pending.recoveryCodes);
         pendingSetup.current = null;
         save();
         authLockout.succeed(ip);
-        return json(res, 200, { ...issueOwnerSession(req, res), recoveryCodes: pending.recoveryCodes });
+        const issued = issueOwnerSession(req, res);
+        const existing = res.getHeader('Set-Cookie');
+        res.setHeader('Set-Cookie', [...(Array.isArray(existing) ? existing : existing ? [existing] : []), setupCookie('', requestSecure(req))]);
+        return json(res, 200, { ...issued, recoveryCodes: pending.recoveryCodes });
       }
       if (url.pathname === '/api/auth/login/totp' && req.method === 'POST') {
         if (!panelEnrolled()) throw fail('Complete the security setup first.', 409);
         authLockout.assert(ip);
         const data = await readBody(req);
-        if (!panelAuth.verifyTotp(currentTotpSecret(), String(data.code || ''))) {
+        if (!consumeTotp(currentTotpSecret(), data.code)) {
           authLockout.fail(ip);
           authLockout.assert(ip);
-          throw fail('The authenticator code is incorrect.', 401);
+          throw fail('The authenticator code is incorrect or was already used.', 401);
         }
+        save();
         authLockout.succeed(ip);
         return json(res, 200, issueOwnerSession(req, res));
       }
@@ -1397,7 +1470,7 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
             challenge: created.challenge,
             rpId: rp.rpId,
             timeout: 60000,
-            userVerification: 'preferred',
+            userVerification: 'required',
             allowCredentials: cfg.panelSecurity.passkeys.map(item => ({ type: 'public-key', id: item.id }))
           }
         });
@@ -1471,7 +1544,7 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
             pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
             timeout: 60000,
             attestation: 'none',
-            authenticatorSelection: { residentKey: 'preferred', userVerification: 'preferred' },
+            authenticatorSelection: { residentKey: 'preferred', userVerification: 'required' },
             excludeCredentials: cfg.panelSecurity.passkeys.map(item => ({ type: 'public-key', id: item.id }))
           }
         });
@@ -1509,9 +1582,9 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
       }
       if (url.pathname === '/api/auth/recovery/regenerate' && req.method === 'POST') {
         authLockout.assert(ip);
-        if (!panelAuth.verifyTotp(currentTotpSecret(), String(data.code || ''))) {
+        if (!consumeTotp(currentTotpSecret(), data.code)) {
           authLockout.fail(ip);
-          throw fail('The authenticator code is incorrect.', 401);
+          throw fail('The authenticator code is incorrect or was already used.', 401);
         }
         const recoveryCodes = panelAuth.generateRecoveryCodes();
         cfg.panelSecurity.recovery = panelAuth.hashRecoveryCodes(recoveryCodes);

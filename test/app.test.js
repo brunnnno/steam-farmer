@@ -177,7 +177,7 @@ class FakeUser extends EventEmitter {
 async function fixture(t, config = {}, options = {}) {
   const directory=fs.mkdtempSync(path.join(os.tmpdir(),'steamfarmer-test-'));
   atomicWrite(path.join(directory,'config.json'),{timezone:'America/Montevideo',accounts:[],discordWebhook:'',...config});
-  const app=createApp({directory,silent:true,connect:false,SteamUser:FakeUser,LoginSession:FakeLogin,panelTotpSecret:TOTP_SECRET,achievements:async()=>({achievements:[{apiname:'REAL',unlocked:false}],verified:true}),...options});
+  const app=createApp({directory,silent:true,connect:false,SteamUser:FakeUser,LoginSession:FakeLogin,panelTotpSecret:TOTP_SECRET,panelRecoveryKey:'TEST-PANEL-RECOVERY',achievements:async()=>({achievements:[{apiname:'REAL',unlocked:false}],verified:true}),...options});
   await new Promise(resolve=>app.server.listen(0,'127.0.0.1',resolve));
   const base=`http://127.0.0.1:${app.server.address().port}`;let cookie='',csrf='';
   async function request(route,body,opts={}) {
@@ -186,7 +186,7 @@ async function fixture(t, config = {}, options = {}) {
     const response=await fetch(base+route,{method:body===undefined?'GET':'POST',headers,body:body===undefined?undefined:JSON.stringify(body)});
     const data=await response.json();return {response,data};
   }
-  async function login(){const r=await request('/api/auth/login/totp',{code:totp(TOTP_SECRET)});assert.equal(r.response.status,200);cookie=r.response.headers.get('set-cookie').split(';')[0];csrf=r.data.csrf;return r;}
+  async function login(){let r=await request('/api/auth/login/totp',{code:totp(TOTP_SECRET)});if(r.response.status!==200)r=await request('/api/auth/login/recovery',{code:'TEST-PANEL-RECOVERY'});assert.equal(r.response.status,200);cookie=r.response.headers.get('set-cookie').split(';')[0];csrf=r.data.csrf;return r;}
   t.after(async()=>{await app.close();fs.rmSync(directory,{recursive:true,force:true});});
   return {app,request,login,directory,base};
 }

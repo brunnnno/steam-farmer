@@ -14,17 +14,34 @@
   <link rel="shortcut icon" href="/logo.svg">
   <link rel="apple-touch-icon" href="/logo.svg">
   <link rel="manifest" href="/manifest.json">
-  <link rel="stylesheet" href="/design.css?v=70">
-  <meta name="theme-color" content="#000000">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Karla:wght@400;500;600;700&display=swap">
+  <meta name="theme-color" content="#14100c">
   <link rel="dns-prefetch" href="https://community.cloudflare.steamstatic.com">
-  <link rel="stylesheet" href="/style.css?v=71">
+  <link rel="stylesheet" href="/style.css?v=80">
+  <link rel="stylesheet" href="/design.css?v=85">
 </head>
-<body><div id="networkStatusBanner" class="network-status-banner" role="status" aria-live="polite" hidden></div><div id="achToastContainer" class="ach-toast-container" aria-live="polite"></div><div id="notice" role="status" hidden style="position:fixed;bottom:20px;left:20px;right:20px;padding:16px;background:#182237;border:1px solid #38bdf8;border-radius:12px;z-index:2000;overflow-wrap:anywhere"></div>
+<body>
+  <div class="sf-stage" aria-hidden="true">
+    <video id="sfMotionReel" class="sf-motion-reel" muted loop playsinline preload="metadata" poster="/logo.svg">
+      <source src="/motion-reel.webm" type="video/webm">
+    </video>
+    <canvas id="sfMotionCanvas" class="sf-motion-canvas"></canvas>
+    <div class="sf-stage-veil"></div>
+  </div>
+  <div id="networkStatusBanner" class="network-status-banner" role="status" aria-live="polite" hidden></div><div id="achToastContainer" class="ach-toast-container" aria-live="polite"></div><div id="notice" role="status" hidden style="position:fixed;bottom:20px;left:20px;right:20px;padding:16px;background:#182237;border:1px solid #38bdf8;border-radius:12px;z-index:2000;overflow-wrap:anywhere"></div>
   <div id="lockModal" role="dialog" aria-modal="true" aria-label="Dashboard sign in" class="modal-overlay auth-screen">
     <div class="modal-box auth-card">
       <span class="eyebrow" id="authEyebrow">PRIVATE ACCESS</span>
       <h2 id="authTitle">Welcome back.</h2>
-      <p id="authLead">Sign in with a Passkey, a 6-digit authenticator code, or a recovery code.</p>
+      <p id="authLead">Enter the setup key, then scan the authenticator QR.</p>
+      <div id="authSetupKeyPanel" hidden>
+        <p>Enter the setup key from this machine or from PANEL_SETUP_KEY before the authenticator QR is shown.</p>
+        <label class="auth-field-label" for="setupKeyInput">Setup key</label>
+        <input type="password" id="setupKeyInput" autocomplete="off" maxlength="128" placeholder="Setup key">
+        <button class="btn-main" style="width:100%;" id="authSetupKeyBtn" type="button">Continue setup</button>
+      </div>
       <div id="authSetupPanel" hidden>
         <p>Scan this QR with Google Authenticator, Authy or 1Password, then confirm the first 6-digit code.</p>
         <img id="authSetupQr" class="auth-qr" alt="Authenticator QR code" hidden>
@@ -398,6 +415,7 @@
         <button id="heroCarouselPrev" type="button" class="hero-carousel-nav prev" aria-label="Anterior">‹</button>
         <button id="heroCarouselNext" type="button" class="hero-carousel-nav next" aria-label="Siguiente">›</button>
         <div id="heroCarouselDots" class="hero-carousel-dots"></div>
+        <div class="hero-carousel-progress" aria-hidden="true"><span id="heroCarouselProgress"></span></div>
       </div>
     </section>
 
@@ -506,6 +524,12 @@
     </section>
 
     <section id="personalConnectSection" class="personal-connect" aria-label="Connect your Steam account" hidden>
+      <div class="connect-reel" aria-hidden="true">
+        <article class="connect-slide is-active" style="--slide-art:url('https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/730/library_hero.jpg')"><span>Counter-Strike 2</span></article>
+        <article class="connect-slide" style="--slide-art:url('https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/570/library_hero.jpg')"><span>Dota 2</span></article>
+        <article class="connect-slide" style="--slide-art:url('https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/620/library_hero.jpg')"><span>Portal 2</span></article>
+        <article class="connect-slide" style="--slide-art:url('https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/1245620/library_hero.jpg')"><span>ELDEN RING</span></article>
+      </div>
       <div class="personal-connect-card">
         <span class="eyebrow">YOUR STEAM ACCOUNT</span>
         <h2>Connect your Steam account</h2>
@@ -849,12 +873,13 @@
     <button type="button" data-view-tab="cards"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M9 8h6M9 12h6"/></svg><span>Cards</span></button>
     <button type="button" data-view-tab="captures"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8a2 2 0 0 1 2-2h2l1.5-2h5L16 6h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.5"/></svg><span>Screenshots</span></button>
   </nav>
-  <script src="/i18n-phrases.js?v=70" defer></script>
-  <script src="/i18n-dom.js?v=70" defer></script>
+  <script src="/i18n-phrases.js?v=80" defer></script>
+  <script src="/i18n-dom.js?v=80" defer></script>
   <script src="/achievement-rarity.js?v=68" defer></script>
   <script src="/achievement-availability.js?v=68" defer></script>
   <script src="/draft-settings.js?v=68" defer></script>
   <script src="/achievement-live.js?v=68" defer></script>
-  <script src="/app.js?v=71" defer></script>
+  <script src="/motion.js?v=80" defer></script>
+  <script src="/app.js?v=80" defer></script>
 </body>
 </html>
