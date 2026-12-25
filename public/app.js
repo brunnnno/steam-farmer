@@ -909,10 +909,16 @@ async function loadStatus() {
   } catch (e) { if(authSerial===loginSerial&&csrf)notice(e.message); } finally { statusBusy = false;if(csrf&&(statusQueued||authSerial!==loginSerial)){statusQueued=false;queueMicrotask(loadStatus);} }
 }
 let tabsSnapshot = '', presetsSnapshot = '', gamesSnapshot = '',cardsSnapshot='',cardsAccount='';
+let automationsSnapshot='';
 function renderAutomationsPanel(account) {
   const panel = $('automationsPanel');
   if (!panel) return;
   renderClusterPanel(accounts);
+  if (account) {
+    const snapshot=JSON.stringify([account.id,currentLang,account.runningGames,account.activeTimedJobs,account.recentTimedEvents,account.cardDropGames,account.craftableBadges,account.farmingPhase,account.cardFarming,account.autoDiscoveryQueue,account.lastDiscoveryQueueAt,account.gameNames,account.pausedManually]);
+    if(snapshot===automationsSnapshot)return;
+    automationsSnapshot=snapshot;
+  } else automationsSnapshot='';
   if (!account) {
     if ($('automationsSummary')) $('automationsSummary').textContent = '2 running · 1 timed task (Showcase)';
     const farmBox = $('taskCenterFarming');
@@ -2057,7 +2063,9 @@ async function loadAchievementPercentages(force=false){
     if(currentAchList.every(a=>a.percent===null))notice('Steam did not return percentages for these achievements. Unknown values remain at the end.');
   }catch(e){if(serial===achSerial){rarityWarning=e.message;notice(e.message);}}finally{if(percentageRequest===key)percentageRequest=null;if(serial===achSerial&&account===currentAccKey()&&id===currentAchAppId)renderAchModal();}
 }
+let achSearchTimer=0,statsSearchTimer=0;
 function onSearchInput(val) { achievementPage=0;searchQuery=val.trim().toLowerCase(); renderAchModal(); }
+function scheduleAchSearch(val){clearTimeout(achSearchTimer);achSearchTimer=setTimeout(()=>onSearchInput(val),140);}
 function renderAchModal(page=achievementPage) {
   const liveProto=isLiveProtocol();
   const rarityMissing=currentAchList.filter(a=>a.percent===null).length,rarityLoading=percentageRequest===achSerial+':'+achAccountId+':'+currentAchAppId;
@@ -3625,7 +3633,7 @@ if($('btnLandingClaimFreePack'))$('btnLandingClaimFreePack').addEventListener('c
 if($('stealthPrivacyBtn'))$('stealthPrivacyBtn').addEventListener('click',()=>toggleStealthPrivacy());
 if($('loyaltySummaryBadge'))$('loyaltySummaryBadge').addEventListener('click',()=>refreshLoyaltySummary());
 if($('undoLastOperationBtn'))$('undoLastOperationBtn').addEventListener('click',()=>undoLastAchievementChange());
-if($('statsSearchInput'))$('statsSearchInput').addEventListener('input',()=>renderStatsModal());
+if($('statsSearchInput'))$('statsSearchInput').addEventListener('input',()=>{clearTimeout(statsSearchTimer);statsSearchTimer=setTimeout(()=>renderStatsModal(),140);});
 if($('hideProtectedStats'))$('hideProtectedStats').addEventListener('change',()=>renderStatsModal());
 if($('refreshStatsBtn'))$('refreshStatsBtn').addEventListener('click',()=>loadGameStats());
 if($('saveStatsBtn'))$('saveStatsBtn').addEventListener('click',()=>commitModifiedStats());
@@ -4149,7 +4157,7 @@ document.addEventListener('keydown',event=>{
   }
 });
 $('achModal').addEventListener('click',event=>{if(event.target===$('achModal'))closeAchModal();});
-setInterval(()=>{if(!document.hidden)return loadStatus();},10000);
+setInterval(()=>{if(document.hidden)return;if(eventSource&&eventSource.readyState===1)return;return loadStatus();},10000);
 document.addEventListener('visibilitychange',()=>{if(document.hidden){achievementLive.stop();return;}loadStatus();if(liveContext){achievementLive.start(liveContext);achievementLive.wake();}});
 let networkBannerTimer=null;
 function handleNetworkStatusChange(isOnline){
@@ -4230,7 +4238,7 @@ applyOledTheme(oledTheme);
 applyLanguage(currentLang);
 setLibraryViewMode(libraryViewMode);
 document.querySelector('[data-event-12]').addEventListener('change', function(event) { setSort(this.value); });
-document.querySelector('[data-event-13]').addEventListener('input', function(event) { onSearchInput(this.value); });
+document.querySelector('[data-event-13]').addEventListener('input', function(event) { scheduleAchSearch(this.value); });
 document.querySelector('[data-event-15]').addEventListener('click', function(event) { openAddAccModal(); });
 document.querySelector('[data-event-16]').addEventListener('click', function(event) { reloginAccount(); });
 document.querySelector('[data-event-17]').addEventListener('click', function(event) { logoutSteam(); });

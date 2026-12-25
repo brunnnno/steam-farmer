@@ -869,9 +869,11 @@ test('PIN-free auto-session, direct 1-click unlock/remove, SamRewritten statisti
         return { rows: [] };
       }
       if (/INSERT INTO steamfarmer_timed_queue/i.test(s)) {
-        const list = dbQueue.get(params[0]) || [];
-        list.push({ job_id: params[0], item_index: params[1], apiname: params[2], action: params[3], run_at: params[4], completed: false, error: null, meta: params[5] ? JSON.parse(params[5]) : null });
-        dbQueue.set(params[0], list);
+        for (let i = 0; i < params.length; i += 6) {
+          const list = dbQueue.get(params[i]) || [];
+          list.push({ job_id: params[i], item_index: params[i + 1], apiname: params[i + 2], action: params[i + 3], run_at: params[i + 4], completed: false, error: null, meta: params[i + 5] ? JSON.parse(params[i + 5]) : null });
+          dbQueue.set(params[i], list);
+        }
         return { rows: [] };
       }
       if (/UPDATE steamfarmer_timed_jobs SET status = \$2, config = \$3/i.test(s)) {
@@ -889,10 +891,14 @@ test('PIN-free auto-session, direct 1-click unlock/remove, SamRewritten statisti
         if (j) j.status = "completed";
         return { rows: [] };
       }
-      if (/UPDATE steamfarmer_timed_queue SET run_at = \$3/i.test(s)) {
+      if (/UPDATE steamfarmer_timed_queue SET run_at = \$3/i.test(s) || /UPDATE steamfarmer_timed_queue AS q SET run_at/i.test(s)) {
         const list = dbQueue.get(params[0]) || [];
-        const item = list.find(x => x.item_index === params[1] && !x.completed);
-        if (item) item.run_at = params[2];
+        if (Array.isArray(params[1])) {
+          params[1].forEach((itemIndex, idx) => { const item = list.find(x => x.item_index === itemIndex && !x.completed); if (item) item.run_at = params[2][idx]; });
+        } else {
+          const item = list.find(x => x.item_index === params[1] && !x.completed);
+          if (item) item.run_at = params[2];
+        }
         return { rows: [] };
       }
       if (/UPDATE steamfarmer_timed_queue SET completed = TRUE/i.test(s)) {

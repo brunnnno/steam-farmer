@@ -440,6 +440,7 @@ test('cache evicts least recently read responses within both budgets', () => {
   assert.equal(c.get('b'), undefined); assert.equal(c.get('a'), 'a');
   c.set('d', '1234567'); assert.ok(c.bytes <= 12); assert.equal(c.get('c'), undefined);
   c.set('d', 'x'.repeat(20)); assert.equal(c.get('d'), undefined);
+  c.clear(); c.set('e', { rows: [1, 2, 3] }, 8); assert.deepEqual(c.get('e'), { rows: [1, 2, 3] }); assert.equal(c.bytes, 8);
   c.clear(); assert.equal(c.bytes, 0);
 });
 
@@ -1397,7 +1398,7 @@ function db(){
     if(sql==='COMMIT'){records=tx.records;members=tx.members;tx.unlock();return {rows:[]};}
     if(sql==='ROLLBACK'){tx?.unlock?.();return {rows:[]};}
     const rs=tx?.records||records,ms=tx?.members||members;
-    if(sql.startsWith('INSERT INTO steamfarmer_shared')){if(state.failInsert)throw Error('Database unavailable');if(ms.has(key(args)))throw Error('Unique violation');ms.set(key(args),{owner:args[3]});return {rows:[]};}
+    if(sql.startsWith('INSERT INTO steamfarmer_shared')){if(state.failInsert)throw Error('Database unavailable');const members=Array.isArray(args[2])?args[2]:[args[2]];for(const member of members){const memberKey=[args[0],args[1],member].join(':');if(ms.has(memberKey))throw Error('Unique violation');ms.set(memberKey,{owner:args[3]});}return {rows:[]};}
     if(sql.startsWith('INSERT INTO steamfarmer_achievement')){if(rs.has(key(args))&&!sql.includes('ON CONFLICT'))throw Error('Unique violation');if(!rs.has(key(args)))rs.set(key(args),{receipt:structuredClone(args[3]),created_at:new Date(time)});return {rows:[]};}
     if(sql.startsWith('UPDATE')){const r=rs.get(key(args));if(r)r.receipt={...r.receipt,...structuredClone(args[3])};return {rows:[],rowCount:r?1:0};}
     if(sql.startsWith('DELETE')){for(const[k,v]of ms)if(k.startsWith(args[0]+':'+args[1]+':')&&v.owner===args[2])ms.delete(k);return {rows:[]};}
