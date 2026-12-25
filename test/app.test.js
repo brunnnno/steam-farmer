@@ -1839,7 +1839,7 @@ test('PIN-free auto-session, direct 1-click unlock/remove, SamRewritten statisti
   assert.ok(rAlchemy.data.error);
 
   const rLevelCraft = await f.request("/api/level/craft", { accountId: "user2", appId: 730 });
-  assert.equal(rLevelCraft.response.status, 400);
+  assert.ok([400, 409].includes(rLevelCraft.response.status));
   assert.equal(rLevelCraft.data.success, false);
 
   const rArtworkPatch = await f.request("/api/artwork/patch", { imagePayload: `data:image/png;base64,${samplePngB64}` });

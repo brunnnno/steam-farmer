@@ -697,7 +697,7 @@ async function api(endpoint, body, {signal,retries=4}={}) {
   }
   return data;
 }
-function showLock() { resetSettingsDrafts();achievementPreviews.clear();loginSerial++;searchSerial++; csrf = ''; stopLoginPoll(); $('lockModal').style.display = 'flex'; $('addAccModal').style.display = 'none'; closeAchModal();accounts=[];active=null;renderAccountsTabs([],'');renderCardFarming(null);$('gamesGrid').replaceChildren();gamesSnapshot='';$('historyList').replaceChildren();$('searchResults').replaceChildren();$('userLabel').textContent='Unlock the panel to view your account';$('connectionDetails').textContent='';for(const input of document.querySelectorAll('input[type="password"]'))input.value=''; }
+function showLock() { resetSettingsDrafts();achievementPreviews.clear();loginSerial++;searchSerial++; csrf = ''; stopLoginPoll(); if(eventSource){try{eventSource.close();}catch{}eventSource=null;} $('lockModal').style.display = 'flex'; $('addAccModal').style.display = 'none'; closeAchModal();accounts=[];active=null;renderAccountsTabs([],'');renderCardFarming(null);$('gamesGrid').replaceChildren();gamesSnapshot='';$('historyList').replaceChildren();$('searchResults').replaceChildren();$('userLabel').textContent='Unlock the panel to view your account';$('connectionDetails').textContent='';for(const input of document.querySelectorAll('input[type="password"]'))input.value=''; }
 async function checkAuth() { localStorage.removeItem('farmer_pin'); const serial=loginSerial,previousCsrf=csrf; try { const data=await api('/api/panel/session');if(serial!==loginSerial||previousCsrf!==csrf)return;csrf=data.csrf; $('lockModal').style.display = 'none'; await loadStatus(); } catch { if(serial===loginSerial&&previousCsrf===csrf)showLock(); } }
 async function unlock() { const serial=++loginSerial;try { const data=await api('/api/panel/login', { password: $('pinInput').value });if(serial!==loginSerial)return;csrf=data.csrf; $('pinInput').value = ''; $('lockModal').style.display = 'none'; await loadStatus(); } catch (e) { if(serial===loginSerial)notice(e.message); } }
 async function lock() { try { await api('/api/panel/logout', {}); showLock(); } catch (e) { notice(e.message); } }
@@ -1021,16 +1021,20 @@ function renderAutomationsPanel(account) {
         barBg.append(barFill);
         item.append(barBg);
         const isPaused = job.pausedManually || job.pausedByCollision;
-        const nextText = job.pausedByCollision
-          ? 'Paused (playing on PC)'
-          : job.pausedManually
-            ? 'Paused manually'
-            : job.spacing === 'platinum' && job.summaryTextEs
+        const pauseLabel = job.pauseReason === 'offline' ? L('Pausado: Steam desconectado', 'Paused: Steam disconnected')
+          : job.pauseReason === 'errors' ? L('Pausado por errores repetidos', 'Paused after repeated errors')
+          : job.pauseReason === 'manual' || job.pausedManually ? L('Pausado manualmente', 'Paused manually')
+          : job.pausedByCollision ? L('Pausado: jugando en la PC', 'Paused (playing on PC)')
+          : '';
+        const nextText = pauseLabel
+          || (job.spacing === 'platinum' && job.summaryTextEs
               ? `${L(job.summaryTextEs, job.summaryTextEn || job.summaryTextEs)} · ${job.inActiveSessionWindow ? L('🟢 Sesión activa', '🟢 Active session') : L('🌙 Descanso (10–20 h)', '🌙 Resting (10–20 h)')}`
               : job.nextRunAt
                 ? `Next achievement at ${new Date(job.nextRunAt).toLocaleTimeString('en-US')}`
-                : 'Pending';
+                : 'Pending');
         item.append(element('small', nextText));
+        if (job.lastError) item.append(element('small', `${L('Último error', 'Last error')}: ${job.lastError}`));
+        if (job.failedCount) item.append(element('small', `${job.failedCount} ${L('fallidos', 'failed')}`));
         const btnRow = element('div', undefined, 'sam-row-actions');
         const toggleBtn = button(
           isPaused ? 'Resume' : 'Pause',
@@ -3118,11 +3122,11 @@ async function refreshTimedStatus(){
     const st=await api(`/api/achievement/timed?accountId=${encodeURIComponent(activeAccountId)}&appid=${currentAchAppId}`);
     if($('stopTimedBtn'))$('stopTimedBtn').hidden=!st.active;
     $('timedStatusText').textContent=st.active
-      ?(st.pausedByCollision
-        ?`Paused (playing on PC): ${st.completedCount}/${st.totalCount} completed · Will auto-resume with shifted timings when you close the game.`
+      ?(st.pausedManually||st.pausedByCollision
+        ?`${st.pauseReason==='offline'?L('Pausado: Steam desconectado','Paused: Steam disconnected'):st.pauseReason==='errors'?L('Pausado por errores repetidos','Paused after repeated errors'):st.pausedManually?L('Pausado manualmente','Paused manually'):L('Pausado: jugando en la PC','Paused (playing on PC)')}: ${st.completedCount}/${st.totalCount} ${L('completados','completed')}${st.lastError?` · ${st.lastError}`:''}`
         :st.spacing==='platinum'&&st.summaryTextEs
           ?`${L(st.summaryTextEs, st.summaryTextEn || st.summaryTextEs)} · ${st.completedCount}/${st.totalCount} ${L('completados', 'completed')} · ${st.inActiveSessionWindow?L('🟢 Sesión activa', '🟢 Active session'):L('🌙 Descanso (10–20 h)', '🌙 Resting (10–20 h)')}`
-          :`Active schedule (${st.spacing||'even'}): ${st.completedCount}/${st.totalCount} completed (${st.failedCount||0} failed) · Next run: ${st.nextRunAt?new Date(st.nextRunAt).toLocaleTimeString('en-US'):'pending'}`)
+          :`Active schedule (${st.spacing||'even'}): ${st.completedCount}/${st.totalCount} completed (${st.failedCount||0} failed) · Next run: ${st.nextRunAt?new Date(st.nextRunAt).toLocaleTimeString('en-US'):'pending'}${st.lastError?` · ${st.lastError}`:''}`)
       :'No active timed schedule for this game.';
   }catch{}
 }
@@ -3940,7 +3944,7 @@ async function claimDailyPoints(){
   }
 }
 function applyStatusUpdate(data){
-  if(!data||!Array.isArray(data.accounts))return;
+  if(!csrf||!data||!Array.isArray(data.accounts))return;
   accounts=data.accounts;
   if(!accounts.some(a=>a.id===activeAccountId))activeAccountId=accounts[0]?.id||'';
   active=accounts.find(a=>a.id===activeAccountId)||null;
@@ -3969,7 +3973,7 @@ function connectSSE(){
   if(eventSource){try{eventSource.close();}catch{}eventSource=null;}
   if(!active||!activeAccountId||typeof window.EventSource!=='function'||sseFailures>=3)return;
   try{
-    const es=new window.EventSource(`/api/events?account=${encodeURIComponent(activeAccountId)}&csrf=${encodeURIComponent(csrf)}`);
+    const es=new window.EventSource(`/api/events?account=${encodeURIComponent(activeAccountId)}`);
     eventSource=es;
     es.onmessage=e=>{
       sseFailures=0;
@@ -4252,9 +4256,9 @@ if($('rescanCardsBtn'))$('rescanCardsBtn').addEventListener('click',async()=>{
     const res=await api('/api/cards/rescan',{accountId:activeAccountId});
     await loadStatus();
     const count=(res?.cardDropGames||[]).length;
-    notice(count>0?`✅ Escaneo completado: ${count} juegos con cromos pendientes encontrados.`:`✅ Escaneo completado (${res?.badgePagesScanned||1} páginas verificadas): ya obtuviste todos los cromos disponibles de tu cuenta (0 pendientes).`);
+    notice(count>0?(currentLang==='es'?`✅ Escaneo completado: ${count} juegos con cromos pendientes encontrados.`:`✅ Scan complete: ${count} games with pending card drops.`):(currentLang==='es'?`✅ Escaneo completado (${res?.badgePagesScanned||1} páginas verificadas): ya obtuviste todos los cromos disponibles de tu cuenta (0 pendientes).`:`✅ Scan complete (${res?.badgePagesScanned||1} pages checked): no pending card drops.`));
   }catch(e){notice(e.message);}finally{
-    if($('rescanCardsBtn')){$('rescanCardsBtn').disabled=false;$('rescanCardsBtn').textContent='🔄 Re-escanear insignias';}
+    if($('rescanCardsBtn')){$('rescanCardsBtn').disabled=false;$('rescanCardsBtn').textContent=currentLang==='es'?'🔄 Re-escanear insignias':'🔄 Rescan badges';}
   }
 });
 
