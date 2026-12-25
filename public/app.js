@@ -202,7 +202,7 @@ const i18n = {
     artworkPatcherDesc: "Inyecta el exploit binario en imágenes PNG para subir obras de arte verticales infinitas (506x10000px) a tu perfil.",
     selectArtworkPatchBtn: "Subir y Parchear PNG Infinito",
     overwatch2003Eyebrow: "STEAM CLOUD UPLOADER",
-    overwatch2003PanelTitle: "📸 Subir Captura Personalizada a Steam Cloud",
+    overwatch2003PanelTitle: "Subir una captura a Steam Cloud",
     overwatch2003SummaryBadge: "Steam Cloud",
     overwatchShowcaseDesc: "Farmeá horas en apps especiales de Valve (753, 7, 92, 766) o inyectalas en tus vitrinas #1 y #2.",
     injectHiddenShowcaseBtn: "Inyectar en Vitrina",
@@ -211,8 +211,8 @@ const i18n = {
     prepareApp753Btn: "1. Preparar AppID 753 + Ocultar Inventario",
     publishApp753ReviewBtn: "2. Publicar Reseña 753 con Widgets CS2",
     generateExploit3Btn: "Copiar BBCode Exploit #3 + URIs",
-    overwatchScreenshotDesc: "Subí una captura desde tu PC o celular asociada a cualquier AppID y etiqueta de perfil.",
-    injectUcmScreenshotBtn: "📤 2. Subir Captura a Steam Cloud",
+    overwatchScreenshotDesc: "Elegí una imagen, asociala a cualquier AppID y subila a tu nube de Steam.",
+    injectUcmScreenshotBtn: "Subir a Steam Cloud",
     patchWorkshopHex21Btn: "Parchear Byte 0x21 (Workshop)"
   },
   en: {
@@ -398,7 +398,7 @@ const i18n = {
     artworkPatcherDesc: "Injects the binary IHDR exploit into PNG images to upload infinite vertical artworks (506x10000px) to your profile.",
     selectArtworkPatchBtn: "Upload & Patch Infinite PNG",
     overwatch2003Eyebrow: "STEAM CLOUD UPLOADER",
-    overwatch2003PanelTitle: "📸 Upload Custom Screenshot to Steam Cloud",
+    overwatch2003PanelTitle: "Upload a screenshot to Steam Cloud",
     overwatch2003SummaryBadge: "Steam Cloud",
     overwatchShowcaseDesc: "Farm hours on special Valve AppIDs (753, 7, 92, 766) or inject them into showcases #1 and #2.",
     injectHiddenShowcaseBtn: "Inject Showcase Slot",
@@ -407,8 +407,8 @@ const i18n = {
     prepareApp753Btn: "1. Prepare AppID 753 + Lock Inventory",
     publishApp753ReviewBtn: "2. Publish 753 Review with CS2 Widgets",
     generateExploit3Btn: "Copy Exploit #3 BBCode + URIs",
-    overwatchScreenshotDesc: "Upload a screenshot from your device associated with any AppID and profile tag.",
-    injectUcmScreenshotBtn: "📤 2. Upload Screenshot to Steam Cloud",
+    overwatchScreenshotDesc: "Choose an image, attach it to any AppID and upload it to your Steam Cloud.",
+    injectUcmScreenshotBtn: "Upload to Steam Cloud",
     patchWorkshopHex21Btn: "Patch 0x21 Byte (Workshop)"
   }
 };
@@ -1102,6 +1102,8 @@ function renderAutomationsPanel(account) {
   renderHeroCarousel(account);
   renderScheduledAchievementsPanel(account);
   renderPlatinumRadar(account);
+  refreshSchedGameProgress();
+  renderCaptureGameChips(account);
   if ($('automationsSummary')) {
     $('automationsSummary').textContent = `${runningIds.length} running · ${timedJobs.length} timed task${timedJobs.length === 1 ? '' : 's'}`;
   }
@@ -2823,6 +2825,258 @@ let selectedOverwatchScreenshot = {
   width: 1920,
   height: 1080
 };
+const screenshotSessionHistory = [];
+let schedProgressSerial = 0;
+
+function gcdPair(a, b) {
+  let x = Math.abs(Math.round(a)), y = Math.abs(Math.round(b));
+  while (y) { const t = y; y = x % y; x = t; }
+  return x || 1;
+}
+function formatBytes(n) {
+  const v = Number(n) || 0;
+  if (v < 1024) return `${v} B`;
+  if (v < 1024 * 1024) return `${(v / 1024).toFixed(1)} KB`;
+  return `${(v / (1024 * 1024)).toFixed(2)} MB`;
+}
+function screenshotGameName(appId) {
+  const id = Number(appId) || 0;
+  const fromAccount = active?.gameNames?.[id];
+  if (fromAccount) return fromAccount;
+  const opt = [...($('overwatchScreenshotAppSelect')?.options || [])].find(o => Number(o.value) === id);
+  if (opt) return String(opt.textContent || '').replace(/^AppID \d+ — /, '').replace(/^🎯 Juego Personalizado: /, '') || `AppID ${id}`;
+  return `AppID ${id}`;
+}
+function updateCaptureGameCard(appId = resolveSelectedScreenshotAppId()) {
+  const id = Number(appId) || 753;
+  const banner = $('overwatchGameBanner');
+  if (banner) {
+    banner.src = steamAsset(id, 'header.jpg');
+    banner.onerror = () => { banner.onerror = null; banner.src = steamAsset(id, 'library_hero.jpg'); };
+  }
+  if ($('overwatchGameTitle')) $('overwatchGameTitle').textContent = screenshotGameName(id);
+  if ($('overwatchGameAppLabel')) $('overwatchGameAppLabel').textContent = `AppID ${id}`;
+  for (const chip of document.querySelectorAll('.cap-game-chip')) chip.classList.toggle('active', Number(chip.dataset.appid) === id);
+}
+function renderCaptureGameChips(account) {
+  const wrap = $('overwatchActiveGameChips');
+  if (!wrap) return;
+  const ids = [...new Set([...(account?.games || []), ...((account?.cardDropGames || []).map(g => g.appid))])].map(Number).filter(id => Number.isInteger(id) && id > 0).slice(0, 8);
+  wrap.replaceChildren();
+  wrap.hidden = !ids.length;
+  for (const id of ids) {
+    const chip = button(account?.gameNames?.[id] || `AppID ${id}`, () => {
+      ensureCustomAppOptionInSelect($('overwatchScreenshotAppSelect'), id, true);
+      if ($('overwatchScreenshotCustomAppInput')) $('overwatchScreenshotCustomAppInput').value = '';
+      updateCaptureGameCard(id);
+    }, 'btn-action-sm cap-game-chip');
+    chip.dataset.appid = String(id);
+    wrap.append(chip);
+  }
+  updateCaptureGameCard();
+}
+function setScreenshotFacts({ width, height, format, bytes, name }) {
+  if ($('overwatchSelectedPhotoName')) $('overwatchSelectedPhotoName').textContent = name || L('Imagen lista para subir.', 'Image ready to upload.');
+  if ($('overwatchPhotoResolution')) $('overwatchPhotoResolution').textContent = width && height ? `${width}×${height}` : '—';
+  if ($('overwatchPhotoAspect')) {
+    if (width && height) {
+      const g = gcdPair(width, height);
+      $('overwatchPhotoAspect').textContent = `${Math.round(width / g)}:${Math.round(height / g)}`;
+    } else $('overwatchPhotoAspect').textContent = '—';
+  }
+  if ($('overwatchPhotoFormat')) $('overwatchPhotoFormat').textContent = format || '—';
+  if ($('overwatchPhotoSize')) $('overwatchPhotoSize').textContent = bytes ? formatBytes(bytes) : '—';
+}
+function showScreenshotPreview(visible) {
+  const box = $('overwatchSelectedPhotoPreviewBox');
+  const empty = $('overwatchDropEmpty');
+  if (box) box.hidden = !visible;
+  if (empty) empty.hidden = Boolean(visible);
+}
+function clearScreenshotSelection() {
+  selectedOverwatchScreenshot = { name: '', dataUrl: '', width: 1920, height: 1080 };
+  const input = $('overwatchScreenshotFileInput');
+  if (input) input.value = '';
+  const img = $('overwatchScreenshotPreviewImg');
+  if (img) img.removeAttribute('src');
+  showScreenshotPreview(false);
+  setScreenshotFacts({});
+  if ($('overwatchSelectedPhotoInfo')) $('overwatchSelectedPhotoInfo').textContent = L('Imagen lista para subir.', 'Image ready to upload.');
+}
+function applyScreenshotFile(file) {
+  if (!file || !/^image\/(jpeg|png|gif|webp)$/i.test(file.type || '')) {
+    notice(L('Elegí una imagen JPG, PNG, GIF o WebP.', 'Choose a JPG, PNG, GIF or WebP image.'));
+    return;
+  }
+  if (typeof FileReader !== 'function') return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    const dataUrl = String(reader.result || '');
+    let resolveReady;
+    const readyPromise = new Promise(r => { resolveReady = r; });
+    selectedOverwatchScreenshot = { name: file.name || 'captura.jpg', dataUrl, jpgDataUrl: dataUrl, thumbJpgDataUrl: dataUrl, width: 1920, height: 1080, bytes: file.size, format: (file.type || '').replace('image/', '').toUpperCase(), readyPromise };
+    const img = $('overwatchScreenshotPreviewImg');
+    showScreenshotPreview(true);
+    if (img) img.src = dataUrl;
+    setScreenshotFacts({ name: selectedOverwatchScreenshot.name, format: selectedOverwatchScreenshot.format, bytes: file.size });
+    if ($('overwatchSelectedPhotoInfo')) $('overwatchSelectedPhotoInfo').textContent = L('Leyendo resolución…', 'Reading resolution…');
+    if (typeof Image === 'function') {
+      const probe = new Image();
+      probe.onload = async () => {
+        try {
+          if (typeof probe.decode === 'function') await probe.decode().catch(() => {});
+          const origW = probe.naturalWidth || 1920;
+          const origH = probe.naturalHeight || 1080;
+          const scale = origW > 1920 ? (1920 / origW) : 1;
+          const w = Math.max(1, Math.round(origW * scale));
+          const h = Math.max(1, Math.round(origH * scale));
+          selectedOverwatchScreenshot.width = w;
+          selectedOverwatchScreenshot.height = h;
+          selectedOverwatchScreenshot.originalWidth = origW;
+          selectedOverwatchScreenshot.originalHeight = origH;
+          if (typeof document?.createElement === 'function') {
+            const canvas = document.createElement('canvas');
+            canvas.width = w; canvas.height = h;
+            const ctx = canvas.getContext('2d', { willReadFrequently: true });
+            if (ctx) {
+              ctx.imageSmoothingEnabled = true;
+              ctx.imageSmoothingQuality = 'high';
+              ctx.drawImage(probe, 0, 0, w, h);
+              const jpgUrl = canvas.toDataURL('image/jpeg', 0.92);
+              if (jpgUrl && jpgUrl.startsWith('data:image/jpeg') && jpgUrl.length > 200) selectedOverwatchScreenshot.jpgDataUrl = jpgUrl;
+            }
+            const tw = 200;
+            const th = Math.max(1, Math.round((h / w) * 200));
+            const tCanvas = document.createElement('canvas');
+            tCanvas.width = tw; tCanvas.height = th;
+            const tCtx = tCanvas.getContext('2d', { willReadFrequently: true });
+            if (tCtx) {
+              tCtx.imageSmoothingEnabled = true;
+              tCtx.imageSmoothingQuality = 'high';
+              tCtx.drawImage(canvas, 0, 0, tw, th);
+              try {
+                const px = tCtx.getImageData(Math.floor(tw / 2), Math.floor(th / 2), 1, 1).data;
+                if (px[0] === 0 && px[1] === 0 && px[2] === 0) tCtx.drawImage(probe, 0, 0, tw, th);
+              } catch {}
+              const thumbUrl = tCanvas.toDataURL('image/jpeg', 0.92);
+              if (thumbUrl && thumbUrl.startsWith('data:image/jpeg') && thumbUrl.length > 200) selectedOverwatchScreenshot.thumbJpgDataUrl = thumbUrl;
+            }
+          }
+          const shownW = selectedOverwatchScreenshot.originalWidth || w;
+          const shownH = selectedOverwatchScreenshot.originalHeight || h;
+          setScreenshotFacts({ width: shownW, height: shownH, format: selectedOverwatchScreenshot.format, bytes: file.size, name: selectedOverwatchScreenshot.name });
+          if ($('overwatchSelectedPhotoInfo')) $('overwatchSelectedPhotoInfo').textContent = L(`Lista para subir · se enviará a ${w}×${h} px.`, `Ready to upload · will be sent at ${w}×${h} px.`);
+          if ($('overwatchScreenshotStatusText')) $('overwatchScreenshotStatusText').textContent = L(`Imagen “${file.name}” lista. Revisá el juego y subila a Steam Cloud.`, `Image “${file.name}” is ready. Check the game and upload it to Steam Cloud.`);
+        } catch {}
+        resolveReady();
+      };
+      probe.onerror = () => resolveReady();
+      probe.src = dataUrl;
+    } else resolveReady();
+  };
+  reader.readAsDataURL(file);
+}
+function renderScreenshotHistory() {
+  const list = $('overwatchUploadHistory');
+  const count = $('overwatchHistoryCount');
+  if (count) count.textContent = L(`${screenshotSessionHistory.length} ${screenshotSessionHistory.length === 1 ? 'subida' : 'subidas'}`, `${screenshotSessionHistory.length} upload${screenshotSessionHistory.length === 1 ? '' : 's'}`);
+  if (!list) return;
+  if (!screenshotSessionHistory.length) {
+    list.replaceChildren(element('p', L('Las subidas de esta sesión aparecen acá con el resultado real de Steam.', 'Uploads from this browser session appear here with the real Steam result.'), 'sched-hint'));
+    return;
+  }
+  list.replaceChildren(...screenshotSessionHistory.map(item => {
+    const row = element('article', undefined, 'cap-history-row');
+    const img = element('img');
+    img.alt = '';
+    if (item.thumb) img.src = item.thumb;
+    const info = element('div');
+    info.append(element('strong', item.name || `AppID ${item.appId}`), element('small', `${item.time} · AppID ${item.appId}${item.caption ? ` · ${item.caption}` : ''}`));
+    const status = element('div', undefined, 'cap-history-status');
+    if (item.url) {
+      const link = element('a', L('Ver en Steam', 'View on Steam'));
+      link.href = item.url;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      status.append(link);
+    } else status.append(element('small', item.status));
+    row.append(img, info, status);
+    return row;
+  }));
+}
+function rememberScreenshotUpload(res, appId) {
+  screenshotSessionHistory.unshift({
+    appId,
+    name: screenshotGameName(appId),
+    caption: ($('overwatchScreenshotCaptionInput')?.value || '').trim(),
+    thumb: selectedOverwatchScreenshot.thumbJpgDataUrl || selectedOverwatchScreenshot.dataUrl || '',
+    time: new Date().toLocaleTimeString(currentLang === 'es' ? 'es-UY' : 'en-US', { hour: '2-digit', minute: '2-digit', hour12: false }),
+    url: res?.publishedUrl || '',
+    status: res?.screenshotId ? `ID ${res.screenshotId}` : (res?.message || L('Enviada', 'Sent'))
+  });
+  if (screenshotSessionHistory.length > 12) screenshotSessionHistory.length = 12;
+  renderScreenshotHistory();
+}
+async function refreshSchedGameProgress(appid = Number($('schedDashboardGameSelect')?.value || 0)) {
+  const box = $('schedGameProgress');
+  const text = $('schedGameProgressText');
+  const pctEl = $('schedGameProgressPct');
+  const fill = $('schedGameProgressFill');
+  if (!box) return;
+  const id = Number(appid) || 0;
+  if (!id || !activeAccountId) { box.hidden = true; return; }
+  const job = (active?.activeTimedJobs || []).find(j => Number(j.appid) === id);
+  const paint = (done, total) => {
+    const pct = total ? Math.round((done / total) * 100) : 0;
+    box.hidden = false;
+    if (text) text.textContent = L(`${done}/${total} logros · faltan ${Math.max(0, total - done)}`, `${done}/${total} achievements · ${Math.max(0, total - done)} left`);
+    if (pctEl) pctEl.textContent = `${pct}%`;
+    if (fill) fill.style.width = `${pct}%`;
+  };
+  if (job?.totalCount) { paint(job.completedCount || 0, job.totalCount); return; }
+  const cached = achCache.get(`${activeAccountId}:${id}`);
+  if (cached?.achievements?.length) {
+    paint(cached.achievements.filter(a => a.unlocked === true).length, cached.achievements.length);
+    return;
+  }
+  if (!active?.connected) { box.hidden = true; return; }
+  box.hidden = false;
+  if (text) text.textContent = L('Leyendo progreso de logros…', 'Reading achievement progress…');
+  if (pctEl) pctEl.textContent = '';
+  if (fill) fill.style.width = '0%';
+  const serial = ++schedProgressSerial;
+  try {
+    const data = await api(`/api/achievements?accountId=${encodeURIComponent(activeAccountId)}&appid=${id}&live=1`);
+    if (serial !== schedProgressSerial) return;
+    const rows = Array.isArray(data.achievements) ? data.achievements : [];
+    if (!rows.length) { box.hidden = true; return; }
+    achCache.set(`${activeAccountId}:${id}`, { achievements: rows, statistics: data.statistics || [] });
+    paint(rows.filter(a => a.unlocked === true).length, rows.length);
+  } catch {
+    if (serial === schedProgressSerial) box.hidden = true;
+  }
+}
+function tickSchedCountdowns() {
+  const formatWaitCountdown = ms => {
+    const totalSec = Math.max(1, Math.round(ms / 1000));
+    if (totalSec < 60) return `${totalSec}s`;
+    const mins = Math.floor(totalSec / 60);
+    const secs = totalSec % 60;
+    if (mins < 60) return `${mins}m ${secs}s`;
+    const hrs = Math.floor(mins / 60);
+    const remM = mins % 60;
+    if (hrs < 24) return `${hrs}h ${remM}m`;
+    const days = Math.floor(hrs / 24);
+    return `${days}d ${hrs % 24}h ${remM}m`;
+  };
+  for (const node of document.querySelectorAll('[data-countdown-until]')) {
+    const until = Date.parse(node.dataset.countdownUntil);
+    const span = node.querySelector('.sched-job-countdown');
+    if (!span || !Number.isFinite(until)) continue;
+    span.textContent = formatWaitCountdown(Math.max(0, until - Date.now()));
+  }
+}
+if (typeof window.testUI === 'undefined') setInterval(() => { if (!document.hidden) tickSchedCountdowns(); }, 1000);
 
 async function farmExclusiveRelics(mode = "all") {
   if (!activeAccountId) { notice(t("liveActionNotice")); openAddAccModal(); return; }
@@ -3063,7 +3317,15 @@ async function injectUcmScreenshotMotor4(actionMode = "inject") {
   }
   const payloadToSend = selectedOverwatchScreenshot.jpgDataUrl || selectedOverwatchScreenshot.dataUrl || undefined;
   const thumbPayloadToSend = selectedOverwatchScreenshot.thumbJpgDataUrl || payloadToSend || undefined;
+  const uploadBtn = $("btnInjectUcmScreenshot");
+  const progress = $("overwatchUploadProgress");
+  const progressFill = $("overwatchUploadProgressFill");
+  const progressText = $("overwatchUploadProgressText");
   try {
+    if (uploadBtn) { uploadBtn.disabled = true; uploadBtn.textContent = L("Subiendo…", "Uploading…"); }
+    if (progress) progress.hidden = false;
+    if (progressFill) progressFill.style.width = "35%";
+    if (progressText) progressText.textContent = L("Enviando la captura a Steam Cloud…", "Sending the screenshot to Steam Cloud…");
     const res = await api("/api/overwatch2003/inject-screenshot", {
       accountId: activeAccountId,
       appId,
@@ -3082,12 +3344,14 @@ async function injectUcmScreenshotMotor4(actionMode = "inject") {
     if ($("overwatchScreenshotStatusText") && res?.message) {
       $("overwatchScreenshotStatusText").textContent = res.message;
     }
+    if (progressFill) progressFill.style.width = "100%";
+    if (progressText) progressText.textContent = res?.publishedUrl ? L("Publicada en Steam.", "Published on Steam.") : L("Steam recibió la captura.", "Steam received the screenshot.");
+    if (actionMode === "inject") rememberScreenshotUpload(res, appId);
     if (res?.autoInstallerBat) {
       lastGeneratedInstallerBat = res.autoInstallerBat;
     }
     const vdfOut = $("overwatchScreenshotVdfOutput");
     if (vdfOut && (res?.autoInstallerPs1 || res?.vdfEntry)) {
-      vdfOut.style.display = "block";
       vdfOut.value = res.autoInstallerPs1 || res.vdfEntry;
       if (navigator?.clipboard?.writeText) {
         navigator.clipboard.writeText(res.autoInstallerPs1 || res.vdfEntry).catch(() => {});
@@ -3116,7 +3380,12 @@ async function injectUcmScreenshotMotor4(actionMode = "inject") {
       notice(res.message);
     }
   } catch (e) {
+    if (progressText) progressText.textContent = e.message;
+    if ($("overwatchScreenshotStatusText")) $("overwatchScreenshotStatusText").textContent = e.message;
     notice(e.message);
+  } finally {
+    if (uploadBtn) { uploadBtn.disabled = false; uploadBtn.textContent = t("injectUcmScreenshotBtn"); }
+    if (progress) setTimeout(() => { if (progress) progress.hidden = true; }, 1600);
   }
 }
 
@@ -3534,98 +3803,41 @@ if($('btnFillCollector12Slots'))$('btnFillCollector12Slots').addEventListener('c
 if($('btnFillCollectorEvents12'))$('btnFillCollectorEvents12').addEventListener('click',()=>injectHiddenShowcaseServerSide(true, 12, true));
 loadSavedCustomScreenshotApps();
 if($('btnSaveCustomScreenshotApp'))$('btnSaveCustomScreenshotApp').addEventListener('click',()=>saveCustomScreenshotAppId(true));
-if($('overwatchScreenshotCustomAppInput'))$('overwatchScreenshotCustomAppInput').addEventListener('change',()=>saveCustomScreenshotAppId(false));
+if($('overwatchScreenshotCustomAppInput'))$('overwatchScreenshotCustomAppInput').addEventListener('change',()=>{saveCustomScreenshotAppId(false);updateCaptureGameCard();});
 if($('overwatchScreenshotAppSelect'))$('overwatchScreenshotAppSelect').addEventListener('change',()=>{
   const customIn=$('overwatchScreenshotCustomAppInput');
   if(customIn&&parseAnyAppIdInput(customIn.value)!==Number($('overwatchScreenshotAppSelect').value))customIn.value='';
+  updateCaptureGameCard();
 });
-if($('btnChooseScreenshotPhoto'))$('btnChooseScreenshotPhoto').addEventListener('click',()=>{
-  const fi=$('overwatchScreenshotFileInput');
-  if(fi)try{fi.click();}catch{}
-});
+function openScreenshotPicker(){const fi=$('overwatchScreenshotFileInput');if(fi)try{fi.click();}catch{}}
+if($('btnChooseScreenshotPhoto'))$('btnChooseScreenshotPhoto').addEventListener('click',openScreenshotPicker);
+if($('btnChangeScreenshotPhoto'))$('btnChangeScreenshotPhoto').addEventListener('click',openScreenshotPicker);
+if($('btnClearScreenshotPhoto'))$('btnClearScreenshotPhoto').addEventListener('click',clearScreenshotSelection);
 if($('overwatchScreenshotFileInput'))$('overwatchScreenshotFileInput').addEventListener('change',e=>{
   const file=e.target?.files?.[0];
-  if(!file)return;
-  if(typeof FileReader==='function'){
-    const reader=new FileReader();
-    reader.onload=()=>{
-      const dataUrl=String(reader.result||'');
-      let resolveReady;
-      const readyPromise=new Promise(r=>{resolveReady=r;});
-      selectedOverwatchScreenshot={name:file.name||'captura.jpg',dataUrl,jpgDataUrl:dataUrl,thumbJpgDataUrl:dataUrl,width:1920,height:1080,readyPromise};
-      const box=$('overwatchSelectedPhotoPreviewBox');
-      const img=$('overwatchScreenshotPreviewImg');
-      const info=$('overwatchSelectedPhotoInfo');
-      if(box)box.style.display='flex';
-      if(img)img.src=dataUrl;
-      if(typeof Image==='function'){
-        const probe=new Image();
-        probe.onload=async()=>{
-          try{
-            if(typeof probe.decode==='function'){
-              await probe.decode().catch(()=>{});
-            }
-            const origW=probe.naturalWidth||1920;
-            const origH=probe.naturalHeight||1080;
-            // Limitar ancho máximo a 1920px (Full HD oficial de Steam) para que el JPG pese ~250KB y nunca dé timeout ni miniatura negra
-            const scale=origW>1920?(1920/origW):1;
-            const w=Math.max(1,Math.round(origW*scale));
-            const h=Math.max(1,Math.round(origH*scale));
-            selectedOverwatchScreenshot.width=w;
-            selectedOverwatchScreenshot.height=h;
-            if(typeof document?.createElement==='function'){
-              const canvas=document.createElement('canvas');
-              canvas.width=w;
-              canvas.height=h;
-              const ctx=canvas.getContext('2d',{willReadFrequently:true});
-              if(ctx){
-                ctx.imageSmoothingEnabled=true;
-                ctx.imageSmoothingQuality='high';
-                ctx.drawImage(probe,0,0,w,h);
-                const jpgUrl=canvas.toDataURL('image/jpeg',0.92);
-                if(jpgUrl&&jpgUrl.startsWith('data:image/jpeg')&&jpgUrl.length>200){
-                  selectedOverwatchScreenshot.jpgDataUrl=jpgUrl;
-                }
-              }
-              const tw=200;
-              const th=Math.max(1,Math.round((h/w)*200));
-              const tCanvas=document.createElement('canvas');
-              tCanvas.width=tw;
-              tCanvas.height=th;
-              const tCtx=tCanvas.getContext('2d',{willReadFrequently:true});
-              if(tCtx){
-                tCtx.imageSmoothingEnabled=true;
-                tCtx.imageSmoothingQuality='high';
-                // Dibujar desde el canvas ya decodificado y verificar que no haya quedado en negro por bloqueo de GPU
-                tCtx.drawImage(canvas,0,0,tw,th);
-                try{
-                  const px=tCtx.getImageData(Math.floor(tw/2),Math.floor(th/2),1,1).data;
-                  if(px[0]===0&&px[1]===0&&px[2]===0){
-                    tCtx.drawImage(probe,0,0,tw,th);
-                  }
-                }catch{}
-                const thumbUrl=tCanvas.toDataURL('image/jpeg',0.92);
-                if(thumbUrl&&thumbUrl.startsWith('data:image/jpeg')&&thumbUrl.length>200){
-                  selectedOverwatchScreenshot.thumbJpgDataUrl=thumbUrl;
-                  if(img)img.src=thumbUrl;
-                }
-              }
-            }
-            if(info)info.textContent=`✅ Foto + Miniatura 200px verificadas: ${file.name} (${w}x${h} px) — Listas sin pantalla negra.`;
-          }catch{}
-          resolveReady();
-        };
-        probe.onerror=()=>resolveReady();
-        probe.src=dataUrl;
-      }else{
-        resolveReady();
-      }
-      if(info)info.textContent=`✅ Foto cargada: ${file.name} — Elegí el juego, el día, la hora exacta y tocá el botón verde.`;
-      if($('overwatchScreenshotStatusText'))$('overwatchScreenshotStatusText').textContent=`✅ Foto "${file.name}" lista. Elegí el juego, el día, la hora exacta (HH:MM:SS) y tocá el único botón verde para subirla.`;
-    };
-    reader.readAsDataURL(file);
-  }
+  if(file)applyScreenshotFile(file);
 });
+if($('overwatchDropZone')){
+  const zone=$('overwatchDropZone');
+  zone.addEventListener('click',e=>{if(e.target.closest('button'))return;if(!$('overwatchSelectedPhotoPreviewBox')||$('overwatchSelectedPhotoPreviewBox').hidden)openScreenshotPicker();});
+  zone.addEventListener('dragover',e=>{e.preventDefault();zone.classList.add('is-dragover');});
+  zone.addEventListener('dragleave',()=>zone.classList.remove('is-dragover'));
+  zone.addEventListener('drop',e=>{e.preventDefault();zone.classList.remove('is-dragover');const file=e.dataTransfer?.files?.[0];if(file)applyScreenshotFile(file);});
+}
+document.addEventListener('paste',e=>{
+  if(currentView!=='captures')return;
+  const item=[...(e.clipboardData?.items||[])].find(it=>String(it.type||'').startsWith('image/'));
+  const file=item?.getAsFile?.();
+  if(file){e.preventDefault();applyScreenshotFile(file);}
+});
+function syncCustomTagField(){
+  const wrap=$('overwatchCustomTagWrap');
+  if(wrap)wrap.hidden=($('overwatchScreenshotTagPresetSelect')?.value||'none')!=='custom';
+}
+if($('overwatchScreenshotTagPresetSelect'))$('overwatchScreenshotTagPresetSelect').addEventListener('change',syncCustomTagField);
+syncCustomTagField();
+updateCaptureGameCard();
+renderScreenshotHistory();
 if($('overwatchScreenshotDateSelect'))$('overwatchScreenshotDateSelect').addEventListener('change',e=>{
   const val=e.target?.value;
   const dateInput=$('overwatchCustomDateInput');
@@ -4671,6 +4883,7 @@ function renderScheduledAchievementsPanel(account) {
     }
     sel.replaceChildren(...opts);
     if (prevVal && allGames.includes(Number(prevVal))) sel.value = prevVal;
+    else if (sel.value) updateSchedBannerForApp(Number(sel.value));
   }
 
   const timedJobs = Array.isArray(account.activeTimedJobs) ? account.activeTimedJobs : [];
@@ -4696,7 +4909,7 @@ function renderScheduledAchievementsPanel(account) {
     activeBox.append(card);
   }
   if (!timedJobs.length) {
-    if (!retryJobs.length) activeBox.append(element('div', 'No hay juegos desbloqueando logros en automático en este momento.', 'sched-empty-state'));
+    if (!retryJobs.length) activeBox.append(element('div', L('Nada en curso. El plan aparece a la derecha cuando elegís un juego.', 'Nothing running. The plan appears here after you pick a game.'), 'sched-empty-state'));
     return;
   }
 
@@ -4747,6 +4960,7 @@ function renderScheduledAchievementsPanel(account) {
     const nextInfo = element('div', undefined, 'sched-job-next');
     const nextRunMs = job.nextRunAt ? Date.parse(job.nextRunAt) : NaN;
     const waitMs = Number.isFinite(nextRunMs) ? Math.max(0, nextRunMs - Date.now()) : 0;
+    if (job.nextRunAt) nextInfo.dataset.countdownUntil = job.nextRunAt;
     const formatWaitCountdown = ms => {
       const totalSec = Math.max(1, Math.round(ms / 1000));
       if (totalSec < 60) return `${totalSec}s`;
@@ -4762,9 +4976,15 @@ function renderScheduledAchievementsPanel(account) {
     if (job.nextItem) {
       const nextHumanStr = job.nextRunAt ? formatHumanScheduleDate(job.nextRunAt, waitMs) : '';
       const pctBadge = typeof job.nextItem.percent === 'number' ? ` (${job.nextItem.percent.toFixed(1)}% global)` : '';
-      nextInfo.textContent = `🎯 Próximo: "${job.nextItem.name}"${pctBadge} · ${nextHumanStr} (⏳ en ${formatWaitCountdown(waitMs)})`;
+      nextInfo.replaceChildren(
+        document.createTextNode(`${L('Próximo', 'Next')}: "${job.nextItem.name}"${pctBadge} · ${nextHumanStr} · `),
+        element('span', formatWaitCountdown(waitMs), 'sched-job-countdown')
+      );
     } else if (job.nextRunAt) {
-      nextInfo.textContent = `🎯 Próximo desbloqueo: ${formatHumanScheduleDate(job.nextRunAt, waitMs)} (⏳ en ${formatWaitCountdown(waitMs)})`;
+      nextInfo.replaceChildren(
+        document.createTextNode(`${L('Próximo desbloqueo', 'Next unlock')}: ${formatHumanScheduleDate(job.nextRunAt, waitMs)} · `),
+        element('span', formatWaitCountdown(waitMs), 'sched-job-countdown')
+      );
     }
 
     // Estado de confiabilidad: fin estimado, recuperación tras reinicio, horario de descanso y fallidos.
@@ -4922,6 +5142,7 @@ function updateSchedBannerForApp(appid) {
   if (img && num > 0) {
     img.src = steamAsset(num, 'library_hero.jpg');
   }
+  refreshSchedGameProgress(num);
   if (num > 0) {
     const uUrl = `https://steamhunters.com/apps/${num}/users?state=completed`;
     const aUrl = `https://steamhunters.com/apps/${num}/achievements`;
@@ -5336,7 +5557,7 @@ function renderPlatinumRadar(account) {
     badgeEl.textContent = L(`${games.length} ${games.length === 1 ? 'juego auditado' : 'juegos auditados'}`, `${games.length} ${games.length === 1 ? 'game' : 'games'} audited`);
   }
   if (!games.length) {
-    listEl.replaceChildren(element('div', 'Agregá juegos arriba para escanear su progreso al 100% y validez en SteamHunters.', 'sched-empty-state'));
+    listEl.replaceChildren(element('div', L('Agregá juegos para ver el progreso de cada uno.', 'Add games to see progress for each one.'), 'sched-empty-state'));
     return;
   }
 
@@ -5366,9 +5587,9 @@ function renderPlatinumRadar(account) {
     );
     const actions = element('div', undefined, 'sam-row-actions');
     actions.append(
-      button('⏱️ Programar', () => openSchedulerForGame(numId), 'btn-action-sm sam-quick-btn'),
-      button('⛓️ + Cola', () => addGameToMasterBacklog(numId, title), 'btn-action-sm sam-quick-btn'),
-      button('🏆 Logros', () => openAchModal(numId, title, false, account.connected ? 'auto' : 'web', 'achievements'), 'btn-action-sm sam-quick-btn')
+      button(L('Programar', 'Schedule'), () => openSchedulerForGame(numId), 'btn-action-sm sam-quick-btn'),
+      button(L('A la cola', 'Add to queue'), () => addGameToMasterBacklog(numId, title), 'btn-action-sm sam-quick-btn'),
+      button(L('Logros', 'Achievements'), () => openAchModal(numId, title, false, account.connected ? 'auto' : 'web', 'achievements'), 'btn-action-sm sam-quick-btn')
     );
     row.append(info, actions);
     rows.push(row);
@@ -5398,6 +5619,7 @@ async function addGameToMasterBacklog(appid = null, title = '') {
       startIfIdle: false
     });
     if (res?.message) notice(res.message);
+    setSchedMoreTab('queue');
     await loadStatus();
   } catch (e) {
     notice(e.message);
@@ -5410,7 +5632,7 @@ function renderMasterPlatinumBacklog(account) {
   box.replaceChildren();
   const list = Array.isArray(account?.platinumBacklog) ? account.platinumBacklog : [];
   if (!list.length) {
-    box.append(element('div', 'No hay juegos en espera en tu Cola Maestra. Usá "⛓️ + A Cola Maestra" para encadenar varios juegos.', 'sched-empty-state'));
+    box.append(element('div', L('La cola está vacía. Sumá un juego con “Agregar a la cola”.', 'The queue is empty. Add a game with “Add to queue”.'), 'sched-empty-state'));
     return;
   }
   list.forEach((entry, idx) => {
@@ -5420,7 +5642,7 @@ function renderMasterPlatinumBacklog(account) {
     const info = element('div', undefined, 'platinum-radar-info');
     info.append(
       element('strong', `#${idx + 1} · ${title} (#${id})`),
-      element('small', '⛓️ En espera · Arranca automáticamente al terminar el juego anterior')
+      element('small', L('En espera · Arranca al terminar el juego anterior', 'Waiting · Starts when the previous game finishes'))
     );
     const actions = element('div', undefined, 'sam-row-actions');
     actions.append(
@@ -5469,6 +5691,32 @@ if ($('schedDashboardGameSelect')) {
     updateSchedBannerForApp(Number($('schedDashboardGameSelect').value || 0));
     previewDashboardSchedule();
   });
+}
+for (const paceBtn of document.querySelectorAll('.sched-pace-btn[data-sched-pace]')) {
+  paceBtn.addEventListener('click', () => {
+    const pace = paceBtn.dataset.schedPace || 'legal_completionist';
+    if ($('schedDashboardPaceSelect')) $('schedDashboardPaceSelect').value = pace;
+    for (const b of document.querySelectorAll('.sched-pace-btn')) {
+      const on = b === paceBtn;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-pressed', String(on));
+    }
+    previewDashboardSchedule();
+  });
+}
+function setSchedMoreTab(name) {
+  const tab = ['queue', 'radar', 'autopilot'].includes(name) ? name : 'queue';
+  for (const btn of document.querySelectorAll('[data-sched-more]')) {
+    const on = btn.dataset.schedMore === tab;
+    btn.classList.toggle('active', on);
+    btn.setAttribute('aria-selected', String(on));
+  }
+  for (const panel of document.querySelectorAll('[data-sched-more-panel]')) {
+    panel.hidden = panel.dataset.schedMorePanel !== tab;
+  }
+}
+for (const tab of document.querySelectorAll('[data-sched-more]')) {
+  tab.addEventListener('click', () => setSchedMoreTab(tab.dataset.schedMore));
 }
 if ($('schedSkipDateSpecificToggle')) {
   $('schedSkipDateSpecificToggle').addEventListener('change', () => previewDashboardSchedule());
