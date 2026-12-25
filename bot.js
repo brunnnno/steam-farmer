@@ -3200,12 +3200,9 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
           let writeSelection=selected;
           let expectedRevision=data.revision;
           let preloadedSnapshot=null,preloadedReceipts=null;
-          const forceLockAll=Boolean((directApply||wipeStats)&&(bulkAction==='lock_all'||wipeStats||(Array.isArray(writeSelection)&&writeSelection.some(s=>s.action==='remove'))));
+          const forceLockAll=Boolean(bulkAction==='lock_all'||wipeStats);
           if(!writeSelection&&bulkAction||directApply){
             const [snapshot,receipts]=await Promise.all([progressSnapshotRead(client,id,{skipLibrarySummary:directApply}),operations.latest(identity,id)]);current();
-            if(forceLockAll&&Array.isArray(snapshot?.stats)&&snapshot.stats.every(s=>(Number(s.stat_value)>>>0)===0)){
-              Object.defineProperty(snapshot,'_reconciledFromSteam',{value:true,enumerable:false,configurable:true});
-            }
             preloadedSnapshot=snapshot;preloadedReceipts=receipts;
             if(!writeSelection&&bulkAction)writeSelection=buildBulkSelection(snapshot,id,bulkAction,receipts,{filterNames,allowRetoggle,forceLockAll});
             if(directApply){
@@ -3216,6 +3213,38 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
           const result=await changesWrite(client,id,writeSelection,{expectedRevision,initialSnapshot:preloadedSnapshot,initialReceipts:preloadedReceipts,fastDirect:directApply,preserveGamesPlayed:true,bulk,bulkAction,wipeStats:Boolean(wipeStats||bulkAction==='lock_all'),forceLockAll,resetCounters,allowRetoggle,forceFreshTimestamp,preserveRetainedDates,overrideCooldown,stealth,readHistory:()=>operations.latest(identity,id),beforeSend:async plan=>{if(!directApply)await persistence?.flush();current();const intent=hasSchema?await operations.reserve(identity,plan,{overrideCooldown}):cleanOperation({...plan,operationId:crypto.randomUUID(),checkedAt:new Date().toISOString(),outcome:'requested'});current();st.lastAchievementWrite=Date.now();if(bulkAction==='lock_all'||wipeStats||(Array.isArray(writeSelection)&&writeSelection.some(s=>s.action==='remove')))st.lastLockedAppId=id;else if(st.lastLockedAppId===id)st.lastLockedAppId=null;if(!stealth){try{if(typeof client.gamesPlayed==='function'){const nextPlayed=st.inspectingAppId===id?[id,...st.playedGames.filter(x=>x!==id)].slice(0,32):[id];client.gamesPlayed(nextPlayed);st.playedGames=nextPlayed;}}catch{}}return intent;}});
           if(hasSchema){try{await operations.finish(identity,result);}catch{result.historyPersisted=false;result.message+=' History saving failed. The durable intent must be reviewed; do not retry.';}}
           lastOperations.set(`${acc.id}:${id}`,{selection:writeSelection,at:new Date().toISOString()});
+          const observed=Array.isArray(result.achievements)?result.achievements:null;
+          if(result.outcome==='confirmed'&&Array.isArray(writeSelection)&&observed){
+            const byApi=new Map(observed.map(a=>[a.apiname,a]));
+            const missed=writeSelection.filter(item=>{
+              const row=byApi.get(item.apiname);
+              return !row||row.unlocked!==(item.action==='unlock');
+            });
+            if(missed.length){
+              result.outcome='unknown';
+              result.message='Steam did not keep every requested achievement change. The list was re-read from Steam.';
+            }else result.verifiedFromSteam=true;
+          }else if(typeof client?._send==='function'&&client.steamID&&progressSnapshotRead===requestSnapshot){
+            try{
+              const fresh=await progressSnapshotRead(client,id,{skipLibrarySummary:true,skipReconcile:true,timeoutMs:4000});
+              const view=parseSnapshot(fresh,id);
+              result.achievements=view.achievements;
+              result.verifiedFromSteam=true;
+              if(result.outcome==='confirmed'&&Array.isArray(writeSelection)){
+                const byApi=new Map(view.achievements.map(a=>[a.apiname,a]));
+                const missed=writeSelection.filter(item=>{
+                  const row=byApi.get(item.apiname);
+                  return !row||row.unlocked!==(item.action==='unlock');
+                });
+                if(missed.length){
+                  result.outcome='unknown';
+                  result.message='Steam did not keep every requested achievement change. The list was re-read from Steam.';
+                }
+              }
+            }catch{
+              result.verifiedFromSteam=Array.isArray(result.achievements);
+            }
+          }
           if(result.outcome==='confirmed'&&Array.isArray(writeSelection)&&writeSelection.length){
             const firstItem=writeSelection.find(s=>s.action==='unlock')||writeSelection[0];
             if(firstItem){

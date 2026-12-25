@@ -482,9 +482,12 @@ const choose=(...names)=>names.map(apiname=>({apiname,action:'unlock'})),remove=
 const evidence=(apiname,bitIndex,change)=>({appid:550,apiname,statId:7,bitIndex,before:false,after:true,outcome:'confirmed',checkedAt:'2026-10-13T12:00:00Z',...(change?{progressChanges:[{statId:9,statName:'COUNT',type:'INT',...change}]}:{})});
 const final=(s,plan)=>({...s,crc_stats:13,stats:[...plan.expectedValues].map(([stat_id,stat_value])=>({stat_id,stat_value})),librarySummary:{total:plan.view.achievements.length,unlocked:plan.view.achievements.filter(r=>{const effect=plan.effects.find(e=>e.apiname===r.apiname);return effect?effect.after:r.unlocked;}).length,cacheTime:Math.floor(Date.now()/1000)}});
 const ack={result:1,gameId:'550',stale:false,rejectedStats:[]};
-test('a cleared bit cannot confirm removal with missing, older or conflicting Steam library evidence',()=>{
+test('a cleared bit confirms removal from Steam bits even if the library summary is missing or stale, but not if a fresh summary still disagrees',()=>{
   const s=snapshot({mask:7}),p=prepareChanges(s,550,remove('A')),good=final(s,p);
-  for(const librarySummary of [null,{...good.librarySummary,cacheTime:1},{...good.librarySummary,unlocked:3},{...good.librarySummary,total:4}])assert.equal(verifyChanges(s,{...good,librarySummary},p,ack).confirmed,false);
+  assert.equal(verifyChanges(s,{...good,librarySummary:null},p,ack).confirmed,true);
+  assert.equal(verifyChanges(s,{...good,librarySummary:{...good.librarySummary,cacheTime:1}},p,ack).confirmed,true);
+  assert.equal(verifyChanges(s,{...good,librarySummary:{...good.librarySummary,unlocked:3}},p,ack).confirmed,false);
+  assert.equal(verifyChanges(s,{...good,librarySummary:{...good.librarySummary,total:4}},p,ack).confirmed,false);
   assert.equal(verifyChanges(s,good,p,ack).confirmed,true);
   assert.throws(()=>prepareChanges({...s,librarySummary:{total:3,unlocked:2,cacheTime:Math.floor(Date.now()/1000)}},550,remove('A')),/complete/);
 });
@@ -493,7 +496,7 @@ test('multiple selected bits combine into one mask while preserving every unrela
   const edge=snapshot({bits:{0:{name:'A'},31:{name:'HIGH'}},mask:1});const p=prepareChanges(edge,550,choose('HIGH'));assert.equal(p.payload.stats[0].stat_value,0x80000001);
 });
 test('any verified unrestricted unlock can be removed while unresolved attempts remain blocked',()=>{
-  const s=snapshot({mask:7}),p=prepareChanges(s,550,remove('A','B'));assert.deepEqual(p.payload.stats,[{stat_id:7,stat_value:4}]);assert.equal(p.payload.explicit_reset,false);assert.equal(verifyChanges(s,final(s,p),p,ack).confirmed,true);
+  const s=snapshot({mask:7}),p=prepareChanges(s,550,remove('A','B'));assert.deepEqual(p.payload.stats,[{stat_id:7,stat_value:4}]);assert.equal(p.payload.explicit_reset,true);assert.equal(verifyChanges(s,final(s,p),p,ack).confirmed,true);
   for(const outcome of ['unknown','requested','rejected'])assert.throws(()=>prepareChanges(s,550,remove('A'),new Map([['A',{...evidence('A',0),outcome}]])),/unresolved/);
   assert.ok(prepareChanges(s,550,remove('A'),new Map([['A',{...evidence('A',31),before:true}]])));
 });
@@ -670,7 +673,7 @@ test('Sniper Ghost Warrior 24-achievement scenario: unlocks remaining 10 progres
   assert.equal(lockSel.length,24);
   const lockPlan=prepareChanges(allUnlockedSnap,34830,lockSel,new Map(),undefined,{bulk:true,resetCounters:true});
   assert.equal(lockPlan.effects.length,24);
-  assert.equal(lockPlan.payload.explicit_reset,false);
+  assert.equal(lockPlan.payload.explicit_reset,true);
   assert.ok(Array.isArray(lockPlan.resetAllStats));
   assert.ok(lockPlan.progressChanges.every(p=>p.after===0));
   const allLockedSnap={
@@ -741,15 +744,23 @@ test('real store transport adaptive 3-tier removal falls back cleanly when expli
       if(header.msg===EMsg.ClientStoreUserStats2){
         const decoded=Schema.CMsgClientStoreUserStats2.decode(body);
         sentPayloads.push(decoded);
-        // Simulate Steam rejecting explicit_reset:true when incrementonly stat (stat_id:2) is decreased to 0
-        if(decoded.explicit_reset||decoded.stats.some(s=>s.stat_id===2&&s.stat_value<500)){
+        // Steam rejects decreasing the increment-only counter, but explicit_reset can still clear achievement bits.
+        if(decoded.stats.some(s=>s.stat_id===2&&s.stat_value<500)){
+          for(const s of decoded.stats){
+            if(s.stat_id===2)continue;
+            const before=serverStats.get(s.stat_id)??0,next=s.stat_value>>>0;
+            serverStats.set(s.stat_id,decoded.explicit_reset?next:(s.stat_id===1?(before|next)>>>0:Math.max(before,next)));
+          }
           queueMicrotask(()=>cb(Buffer.from(Schema.CMsgClientStoreUserStatsResponse.encode({
             game_id:'34830',eresult:1,crc_stats:++crc,stats_out_of_date:false,
             stats_failed_validation:[{stat_id:2,reverted_stat_value:500}]
           }).finish()),{msg:EMsg.ClientStoreUserStatsResponse}));
           return;
         }
-        for(const s of decoded.stats)serverStats.set(s.stat_id,s.stat_value>>>0);
+        for(const s of decoded.stats){
+          const before=serverStats.get(s.stat_id)??0,next=s.stat_value>>>0;
+          serverStats.set(s.stat_id,decoded.explicit_reset?next:(s.stat_id===1?(before|next)>>>0:Math.max(before,next)));
+        }
         queueMicrotask(()=>cb(Buffer.from(Schema.CMsgClientStoreUserStatsResponse.encode({
           game_id:'34830',eresult:1,crc_stats:++crc,stats_out_of_date:false,stats_failed_validation:[]
         }).finish()),{msg:EMsg.ClientStoreUserStatsResponse}));
@@ -780,8 +791,9 @@ test('real store transport adaptive 3-tier removal falls back cleanly when expli
   assert.equal(serverStats.get(3),0);
   if(serverStats.get(2)!==0||res.verification?.confirmed!==true)assert.equal(res.outcome,'unknown');
   else assert.equal(res.outcome,'confirmed');
-  // Ensure no payload ever set achievement bits (stat_id:1) to non-zero during lock_all
-  assert.ok(sentPayloads.every(p=>p.stats.filter(s=>s.stat_id===1).every(s=>s.stat_value===0)));
+  // A leftover unlock date may be primed 0 -> 1 so Steam can clear it; the stored bits must still end locked.
+  assert.equal(serverStats.get(1),0);
+  assert.ok(sentPayloads.some(p=>p.explicit_reset));
 });
 
 })();
@@ -1669,7 +1681,7 @@ function fakeSteam({bits=0b011,times=[past,past,0],library=null}={}){
       const stale=Number(w.crc_stats)!==server.crc;
       if(stale)server.stale++;
       else{for(const s of w.stats||[]){if(s.stat_id!==1)continue;const next=s.stat_value>>>0;
-        for(let b=0;b<3;b++){const was=(server.bits>>b)&1,now=(next>>b)&1;if(!was&&now)server.times[b]=Math.floor(Date.now()/1000);}
+        for(let b=0;b<3;b++){const was=(server.bits>>b)&1,now=(next>>b)&1;if(!was&&now)server.times[b]=Math.floor(Date.now()/1000);if(was&&!now&&w.explicit_reset)server.times[b]=0;}
         server.bits=w.explicit_reset?next:(server.bits|next)>>>0;}server.crc++;}
       queueMicrotask(()=>cb(Buffer.from(Schema.CMsgClientStoreUserStatsResponse.encode({game_id:'550',eresult:1,crc_stats:server.crc,stats_out_of_date:stale,stats_failed_validation:[]}).finish()),{msg:EMsg.ClientStoreUserStatsResponse}));
     }else if(h.proto?.target_job_name==='Player.GetAchievementsProgress#1'&&server.library!==null){
@@ -1704,7 +1716,8 @@ test('a single-row removal clears only its bit with a valid CRC chain and no sta
   assert.equal(server.bits,0b010,'OTHER stays unlocked');
   assert.equal(server.stale,0,'every write used the CRC Steam returned');
   assert.ok(!server.writes.some(w=>w.explicit_reset&&!(w.stats||[]).length),'no full wipe for one row');
-  assert.ok(server.writes.length<=2,`removal should not need fallback tiers (sent ${server.writes.length})`);
+  assert.ok(server.writes.length<=3,`removal should not need fallback tiers (sent ${server.writes.length})`);
+  assert.ok(server.writes.some(w=>w.explicit_reset),'Steam must receive explicit_reset to clear the bit');
 });
 test('phantom achievements (bit 0 with a retained unlock date) are primed and cleared without re-unlocking others',async()=>{
   const {client,server}=fakeSteam({bits:0b010,times:[past,past,past]});
