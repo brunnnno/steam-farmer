@@ -1464,6 +1464,34 @@ test('queue manager on a job card stays open after the card is redrawn and offer
   assert.equal(d.querySelector('.sched-queue-manage').open, true, 'redraw keeps the manager open');
 });
 
+test('scheduler keeps one queue, pace presets and secondary tabs without duplicate master-queue controls', async t => {
+  const w = ui(t, () => ({ accounts: [{ id: 'a', name: 'Main', games: [550], gameNames: { 550: 'L4D2' }, cardDropGames: [], sleepMode: { enabled: false, start: 3, end: 8 } }], presets: [], timezone: 'UTC' }));
+  const d = w.document, $ = id => d.getElementById(id);
+  assert.equal(d.querySelectorAll('#schedAddToBacklogBtn').length, 1);
+  assert.equal($('btnOptimizeRam').closest('[hidden]') !== null, true);
+  assert.equal(d.querySelector('.sched-pace-btn.active').dataset.schedPace, 'legal_completionist');
+  d.querySelector('[data-sched-pace="weekly_steady"]').click();
+  assert.equal($('schedDashboardPaceSelect').value, 'weekly_steady');
+  assert.equal(d.querySelector('[data-sched-more-panel="queue"]').hidden, false);
+  assert.equal(d.querySelector('[data-sched-more-panel="radar"]').hidden, true);
+  d.querySelector('[data-sched-more="radar"]').click();
+  assert.equal(d.querySelector('[data-sched-more-panel="radar"]').hidden, false);
+  assert.equal(d.querySelector('[data-sched-more-panel="queue"]').hidden, true);
+  assert.ok($('schedGameProgress'));
+  assert.ok($('schedPreviewBox'));
+});
+
+test('captures panel keeps upload ids and reveals SteamID64 only for a custom tag', async t => {
+  const w = ui(t, () => ({ accounts: [], presets: [], timezone: 'UTC' }));
+  const d = w.document, $ = id => d.getElementById(id);
+  for (const id of ['overwatchDropZone', 'overwatchScreenshotFileInput', 'btnChooseScreenshotPhoto', 'btnClearScreenshotPhoto', 'overwatchScreenshotPreviewImg', 'overwatchPhotoResolution', 'overwatchGameBanner', 'overwatchUploadHistory', 'btnInjectUcmScreenshot']) assert.ok($(id), id);
+  assert.equal($('overwatchCustomTagWrap').hidden, true);
+  $('overwatchScreenshotTagPresetSelect').value = 'custom';
+  $('overwatchScreenshotTagPresetSelect').dispatchEvent(new w.Event('change'));
+  assert.equal($('overwatchCustomTagWrap').hidden, false);
+  assert.equal($('overwatchSelectedPhotoPreviewBox').hidden, true);
+});
+
 test('personal panel has no add-account controls and operates on the single configured account', async t => {
   const html = fs.readFileSync(path.join(__dirname, '../public/index.html'), 'utf8');
   assert.equal(html.includes('+ Add Account'), false);

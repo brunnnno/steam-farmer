@@ -17,12 +17,12 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,650&family=Source+Sans+3:wght@400;550;650&display=swap">
-  <link rel="stylesheet" href="/design.css?v=72">
+  <link rel="stylesheet" href="/design.css?v=73">
   <meta name="theme-color" content="#0a0b0e">
   <link rel="dns-prefetch" href="https://community.cloudflare.steamstatic.com">
   <link rel="dns-prefetch" href="https://shared.akamai.steamstatic.com">
-  <link rel="stylesheet" href="/style.css?v=72">
-  <link rel="stylesheet" href="/cinema.css?v=72">
+  <link rel="stylesheet" href="/style.css?v=73">
+  <link rel="stylesheet" href="/cinema.css?v=73">
 </head>
 <body><div id="networkStatusBanner" class="network-status-banner" role="status" aria-live="polite" hidden></div><div id="achToastContainer" class="ach-toast-container" aria-live="polite"></div><div id="notice" role="status" hidden style="position:fixed;bottom:20px;left:20px;right:20px;padding:16px;background:#182237;border:1px solid #38bdf8;border-radius:12px;z-index:2000;overflow-wrap:anywhere"></div>
   <div id="lockModal" role="dialog" aria-modal="true" aria-label="Dashboard sign in" class="modal-overlay auth-screen">
@@ -579,15 +579,22 @@
                   <label class="sched-step" for="schedDashboardGameSelect"><b>1</b> Game</label>
                   <div class="pioneer-row">
                     <select id="schedDashboardGameSelect"></select>
-                    <button id="schedOpenGameModalBtn" type="button" class="btn-action-sm sam-quick-btn">🏆 View achievements</button>
+                    <button id="schedOpenGameModalBtn" type="button" class="btn-action-sm sam-quick-btn">View achievements</button>
+                  </div>
+                  <div id="schedGameProgress" class="sched-game-progress" hidden>
+                    <div class="sched-game-progress-meta">
+                      <span id="schedGameProgressText">Achievement progress</span>
+                      <span id="schedGameProgressPct"></span>
+                    </div>
+                    <div class="progress-bar-bg"><div id="schedGameProgressFill" class="progress-bar-fill" style="width:0%"></div></div>
                   </div>
                 </div>
               </div>
 
               <div class="sched-step"><b>2</b> Method</div>
               <div class="sched-mode" role="group" aria-label="Method">
-                <button type="button" class="sched-mode-btn active" data-sched-mode="auto" aria-pressed="true"><span class="sched-mode-ico">🤖</span><strong>Automatic</strong><small>Realistic pace by difficulty</small></button>
-                <button type="button" class="sched-mode-btn" data-sched-mode="clone" aria-pressed="false"><span class="sched-mode-ico">🧬</span><strong>Copy a player</strong><small>Follow a real completion</small></button>
+                <button type="button" class="sched-mode-btn active" data-sched-mode="auto" aria-pressed="true"><strong>Automatic</strong><small>Realistic pace by difficulty</small></button>
+                <button type="button" class="sched-mode-btn" data-sched-mode="clone" aria-pressed="false"><strong>Copy a player</strong><small>Follow a real completion</small></button>
               </div>
 
               <div id="schedCloneFields" class="sched-clone-fields" hidden>
@@ -597,17 +604,24 @@
                 </div>
                 <div class="external-hunters-bar">
                   <span class="hunters-bar-label">Find a player:</span>
-                  <a id="dashLinkSteamHuntersUsers" href="https://steamhunters.com/apps/550/users?state=completed" target="_blank" rel="noopener noreferrer" class="hunter-link-pill primary">🎯 SteamHunters ↗</a>
-                  <a id="dashLinkSteamHuntersAchs" href="https://steamhunters.com/apps/550/achievements" target="_blank" rel="noopener noreferrer" class="hunter-link-pill">📊 Guide ↗</a>
-                  <a id="dashLinkAstatsGame" href="https://astats.astats.nl/astats/Steam_Game_Info.php?AppID=550" target="_blank" rel="noopener noreferrer" class="hunter-link-pill">🏆 AStats ↗</a>
+                  <a id="dashLinkSteamHuntersUsers" href="https://steamhunters.com/apps/550/users?state=completed" target="_blank" rel="noopener noreferrer" class="hunter-link-pill primary">SteamHunters ↗</a>
+                  <a id="dashLinkSteamHuntersAchs" href="https://steamhunters.com/apps/550/achievements" target="_blank" rel="noopener noreferrer" class="hunter-link-pill">Guide ↗</a>
+                  <a id="dashLinkAstatsGame" href="https://astats.astats.nl/astats/Steam_Game_Info.php?AppID=550" target="_blank" rel="noopener noreferrer" class="hunter-link-pill">AStats ↗</a>
                 </div>
                 <label class="sched-switch" title="Resets what you already unlocked and copies the player's full run.">
                   <input type="checkbox" id="schedIncludeUnlockedToggle"><span>Redo already unlocked</span>
                 </label>
               </div>
 
+              <div class="sched-step"><b>3</b> Pace</div>
+              <div class="sched-pace" role="group" aria-label="Pace">
+                <button type="button" class="sched-pace-btn active" data-sched-pace="legal_completionist" aria-pressed="true"><strong>Legal</strong><small>Like a real completion</small></button>
+                <button type="button" class="sched-pace-btn" data-sched-pace="weekly_steady" aria-pressed="false"><strong>Steady</strong><small>A few unlocks each week</small></button>
+                <button type="button" class="sched-pace-btn" data-sched-pace="today_campaign" aria-pressed="false"><strong>Short session</strong><small>Common unlocks today</small></button>
+              </div>
+
               <details class="sched-options">
-                <summary>Settings</summary>
+                <summary>Fine-tune</summary>
                 <div class="sched-switches">
                   <label class="sched-switch" title="Skips Christmas, Halloween, Free Weekend or broken 0.0% achievements."><input type="checkbox" id="schedSkipDateSpecificToggle" checked><span>Skip event achievements</span></label>
                   <label class="sched-switch" title="One rest day every 4–6 days."><input type="checkbox" id="schedSimulateOffDaysToggle" checked><span>Rest days</span></label>
@@ -626,15 +640,19 @@
                 </label>
               </details>
 
-              <select id="schedDashboardPaceSelect" hidden><option value="legal_completionist" selected>Legal completionist</option></select>
+              <select id="schedDashboardPaceSelect" hidden>
+                <option value="legal_completionist" selected>Legal completionist</option>
+                <option value="weekly_steady">Steady weekly pace</option>
+                <option value="today_campaign">Today campaign</option>
+              </select>
               <select id="schedDashboardMaxItemsSelect" hidden><option value="0" selected>All</option></select>
               <select id="schedDashboardActionSelect" hidden><option value="unlock_all" selected>Unlock</option></select>
 
               <div class="sched-actions">
                 <button id="schedStartDashboardBtn" type="button" class="btn-main">Schedule</button>
                 <button id="schedCloneDonorBtn" type="button" class="btn-main" hidden>Copy &amp; schedule</button>
-                <button id="schedPreviewQueueBtn" type="button" class="btn-action-sm">Preview</button>
-                <button id="schedAddToBacklogBtn" type="button" class="btn-action-sm" title="Add this game to the master queue.">⛓️ Queue</button>
+                <button id="schedPreviewQueueBtn" type="button" class="btn-action-sm">Refresh plan</button>
+                <button id="schedAddToBacklogBtn" type="button" class="btn-action-sm" title="Add this game to the waiting queue.">Add to queue</button>
               </div>
               <p id="schedDashboardFeedback" class="sched-feedback" role="status"></p>
             </section>
@@ -643,35 +661,40 @@
               <div class="sched-live-head">
                 <h4>Running</h4>
                 <div class="sched-live-tools">
-                  <button id="btnReconcilePc" type="button" class="btn-action-sm sam-quick-btn" title="Checks whether you earned achievements on your PC and updates the queue.">🔄 Sync PC</button>
-                  <button id="btnOptimizeRam" type="button" class="btn-action-sm sam-quick-btn" title="Free server memory">🧹</button>
+                  <button id="btnReconcilePc" type="button" class="btn-action-sm sam-quick-btn" title="Checks whether you earned achievements on your PC and updates the queue.">Sync PC</button>
                   <button id="cancelAllTimedBtn" type="button" class="btn-clear sam-quick-btn">Stop all</button>
                 </div>
               </div>
               <div id="schedActiveJobsList" class="sched-active-jobs-list"></div>
+              <div class="sched-plan-head">
+                <h4>Plan</h4>
+              </div>
               <div id="schedPreviewBox" class="sched-preview-box">
-                <p class="sched-hint">Pick a game and tap Preview to see the plan.</p>
+                <p class="sched-hint">Pick a game to see remaining achievements and the estimated time.</p>
               </div>
             </section>
           </div>
 
-          <div id="innovationBentoGrid" class="sched-extras">
-            <details class="sched-extra" open>
-              <summary><span>🎯 Completion radar</span><span id="platinumRadarCountBadge" class="cards-summary">Live</span></summary>
-              <div id="platinumRadarList" class="platinum-radar-list"></div>
-            </details>
-            <details class="sched-extra">
-              <summary><span>⛓️ Master queue</span></summary>
+          <div id="innovationBentoGrid" class="sched-more">
+            <div class="sched-more-tabs" role="tablist" aria-label="Scheduler extras">
+              <button type="button" class="sched-more-tab active" role="tab" aria-selected="true" data-sched-more="queue">Queue</button>
+              <button type="button" class="sched-more-tab" role="tab" aria-selected="false" data-sched-more="radar">Completion radar <span id="platinumRadarCountBadge" class="cards-summary">Live</span></button>
+              <button type="button" class="sched-more-tab" role="tab" aria-selected="false" data-sched-more="autopilot">Autopilot</button>
+            </div>
+            <section class="sched-more-panel" data-sched-more-panel="queue" role="tabpanel">
               <div class="master-backlog-box">
+                <p class="sched-more-lead">Games wait here and start when the current schedule finishes.</p>
                 <div class="sam-row-actions">
-                  <button id="btnStartNextBacklog" type="button" class="btn-action-sm sam-quick-btn">▶️ Start next</button>
+                  <button id="btnStartNextBacklog" type="button" class="btn-action-sm sam-quick-btn">Start next</button>
                   <button id="btnClearBacklog" type="button" class="btn-clear sam-quick-btn">Clear</button>
                 </div>
                 <div id="masterPlatinumBacklogList" class="platinum-radar-list"></div>
               </div>
-            </details>
-            <details class="sched-extra">
-              <summary><span>⚡ Autopilot rules</span></summary>
+            </section>
+            <section class="sched-more-panel" data-sched-more-panel="radar" role="tabpanel" hidden>
+              <div id="platinumRadarList" class="platinum-radar-list"></div>
+            </section>
+            <section class="sched-more-panel" data-sched-more-panel="autopilot" role="tabpanel" hidden>
               <div class="pioneer-field-group">
                 <div class="pioneer-row">
                   <div class="sched-field">
@@ -697,7 +720,7 @@
                 <label class="sched-switch"><input type="checkbox" id="autopilotDynamicStatusToggle" checked><span>Rotate custom status with live stats</span></label>
                 <button id="saveAutopilotRulesBtn" type="button" class="btn-main">Save rules</button>
               </div>
-            </details>
+            </section>
           </div>
         </div>
       </details>
@@ -706,6 +729,7 @@
       <div hidden>
         <button id="btnInjectHiddenShowcase" type="button"></button>
         <button id="btnFillCollectorRelics" type="button"></button>
+        <button id="btnOptimizeRam" type="button"></button>
       </div>
 
       <details id="residueAuditPanel" class="cards-panel audit-panel" aria-label="Auditor de residuos de logros">
@@ -754,73 +778,122 @@
         </div>
       </details>
 
-      <details id="overwatch2003Panel" class="cards-panel pioneer-panel" aria-label="Subir Captura a Steam Cloud">
+      <details id="overwatch2003Panel" class="cards-panel pioneer-panel cap-panel" aria-label="Upload screenshot to Steam Cloud">
         <summary class="cards-panel-heading">
           <div>
             <span class="eyebrow" data-i18n="overwatch2003Eyebrow">STEAM CLOUD UPLOADER</span>
-            <h3><span data-i18n="overwatch2003PanelTitle">📸 Subir Captura Personalizada a Steam Cloud</span> <span class="cards-disclosure" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none"><path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></h3>
+            <h3><span data-i18n="overwatch2003PanelTitle">Upload a screenshot to Steam Cloud</span> <span class="cards-disclosure" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none"><path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></h3>
           </div>
           <span class="cards-summary" data-i18n="overwatch2003SummaryBadge">Steam Cloud</span>
         </summary>
-        <div class="pioneer-suite-grid pioneer-suite-single">
-          <div class="pioneer-card">
-            <div class="pioneer-card-header">
-              <span class="pioneer-badge accent-cyan">STEAM CLOUD (APPID 760)</span>
-              <h4>Subir Imagen o Captura Directo a tu Perfil</h4>
+        <div class="cap-layout">
+          <section class="cap-drop-card">
+            <div id="overwatchDropZone" class="cap-drop" tabindex="0" role="button" aria-label="Drop, paste or choose a screenshot">
+              <input type="file" id="overwatchScreenshotFileInput" accept="image/jpeg,image/png,image/gif,image/webp" hidden>
+              <div id="overwatchSelectedPhotoPreviewBox" class="cap-preview" hidden>
+                <img id="overwatchScreenshotPreviewImg" alt="Selected screenshot preview">
+                <div class="cap-preview-meta">
+                  <strong id="overwatchSelectedPhotoName">Image ready to upload.</strong>
+                  <div id="overwatchSelectedPhotoInfo">Image ready to upload.</div>
+                  <dl class="cap-facts">
+                    <div><dt>Resolution</dt><dd id="overwatchPhotoResolution">—</dd></div>
+                    <div><dt>Aspect</dt><dd id="overwatchPhotoAspect">—</dd></div>
+                    <div><dt>Format</dt><dd id="overwatchPhotoFormat">—</dd></div>
+                    <div><dt>Size</dt><dd id="overwatchPhotoSize">—</dd></div>
+                  </dl>
+                  <div class="cap-preview-actions">
+                    <button id="btnChangeScreenshotPhoto" type="button" class="btn-action-sm sam-quick-btn">Change image</button>
+                    <button id="btnClearScreenshotPhoto" type="button" class="btn-clear sam-quick-btn">Remove</button>
+                  </div>
+                </div>
+              </div>
+              <div id="overwatchDropEmpty" class="cap-drop-empty">
+                <p class="cap-drop-kicker">Screenshot</p>
+                <h4>Drop an image here</h4>
+                <p>Or paste with Ctrl+V, or choose a file from this device.</p>
+                <button type="button" class="btn-action-sm" id="btnChooseScreenshotPhoto">Choose image</button>
+              </div>
             </div>
-            <p id="overwatchScreenshotStatusText" class="pioneer-card-desc" data-i18n="overwatchScreenshotDesc">Elegí una imagen de tu PC o celular, asociála a cualquier juego o AppID y subila directo a tu nube de Steam.</p>
-            <input type="file" id="overwatchScreenshotFileInput" accept="image/jpeg,image/png,image/gif,image/webp" style="display:none;">
-            <input type="file" id="workshopHex21FileInput" accept="image/gif,image/png,image/jpeg" style="display:none;">
-            <select id="overwatchScreenshotDateSelect" hidden>
-              <option value="current" selected>Día de Hoy</option>
-              <option value="screenshots_beta_feb1_2011">01 Feb 2011</option>
-              <option value="account_oct7_2003">07 Oct 2003</option>
-              <option value="screenshots_day1_2011">24 Feb 2011</option>
+          </section>
+
+          <section class="cap-side">
+            <article class="cap-steam-card">
+              <img id="overwatchGameBanner" class="cap-steam-banner" src="https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/753/header.jpg" alt="">
+              <div class="cap-steam-body">
+                <span class="eyebrow">Steam card</span>
+                <strong id="overwatchGameTitle">Steam</strong>
+                <small id="overwatchGameAppLabel">AppID 753</small>
+              </div>
+            </article>
+
+            <div id="overwatchActiveGameChips" class="cap-game-chips" hidden></div>
+
+            <label class="sched-field-label" for="overwatchScreenshotAppSelect">Game</label>
+            <select id="overwatchScreenshotAppSelect">
+              <option value="753">AppID 753 — Steam</option>
+              <option value="202352">AppID 202352 — Trading Card Beta</option>
+              <option value="4000">AppID 4000 — Garry's Mod</option>
+              <option value="730">AppID 730 — Counter-Strike 2</option>
+              <option value="550">AppID 550 — Left 4 Dead 2</option>
+              <option value="10">AppID 10 — Counter-Strike 1.6</option>
+              <option value="7">AppID 7 — Steam Client</option>
+              <option value="92">AppID 92 — Codename: Gordon</option>
+              <option value="766">AppID 766 — Steam Workshop</option>
+              <option value="220">AppID 220 — Half-Life 2</option>
+              <option value="240">AppID 240 — CS: Source</option>
+              <option value="440">AppID 440 — Team Fortress 2</option>
+              <option value="1675200">AppID 1675200 — Steam Deck</option>
             </select>
-            <button id="btnSaveCustomScreenshotApp" type="button" hidden>Guardar</button>
-            <div class="pioneer-field-group">
-              <div class="pioneer-row">
-                <button id="btnChooseScreenshotPhoto" type="button" class="btn-action-sm sam-quick-btn" style="padding:10px 16px;">📷 1. Elegir imagen de mi dispositivo</button>
-                <select id="overwatchScreenshotAppSelect" style="flex:1; min-width:180px;">
-                  <option value="753">AppID 753 — Steam</option>
-                  <option value="202352">AppID 202352 — Trading Card Beta</option>
-                  <option value="4000">AppID 4000 — Garry's Mod</option>
-                  <option value="730">AppID 730 — Counter-Strike 2</option>
-                  <option value="550">AppID 550 — Left 4 Dead 2</option>
-                  <option value="10">AppID 10 — Counter-Strike 1.6</option>
-                  <option value="7">AppID 7 — Steam Client</option>
-                  <option value="92">AppID 92 — Codename: Gordon</option>
-                  <option value="766">AppID 766 — Steam Workshop</option>
-                  <option value="220">AppID 220 — Half-Life 2</option>
-                  <option value="240">AppID 240 — CS: Source</option>
-                  <option value="440">AppID 440 — Team Fortress 2</option>
-                  <option value="1675200">AppID 1675200 — Steam Deck</option>
-                </select>
-                <input id="overwatchScreenshotCustomAppInput" type="text" inputmode="numeric" placeholder="O pegá cualquier AppID..." style="width:160px;">
-              </div>
-              <div id="overwatchSelectedPhotoPreviewBox" style="display:none; align-items:center; gap:10px; background:rgba(255,255,255,0.04); padding:8px; border-radius:10px; border:1px solid rgba(255,255,255,0.1);">
-                <img id="overwatchScreenshotPreviewImg" alt="Vista previa" style="width:72px; height:44px; object-fit:cover; border-radius:6px;">
-                <div id="overwatchSelectedPhotoInfo" style="font-size:0.75rem; color:var(--text-dim);">Imagen lista para subir.</div>
-              </div>
-              <div class="pioneer-row">
-                <input id="overwatchScreenshotCaptionInput" type="text" placeholder="Título o descripción (opcional)..." style="flex:1; min-width:180px;">
-                <select id="overwatchScreenshotTagPresetSelect" style="width:210px;">
-                  <option value="none" selected>Sin etiquetas</option>
-                  <option value="gabe">Etiquetar: Gabe Newell</option>
-                  <option value="garry">Etiquetar: Garry Newman</option>
-                  <option value="gabe_and_garry">Etiquetar: Gabe + Garry</option>
-                  <option value="robin">Etiquetar: Robin Walker</option>
-                  <option value="chet">Etiquetar: Chet Faliszek</option>
-                  <option value="custom">Etiquetar SteamID64 →</option>
-                </select>
-                <input id="overwatchScreenshotCustomTagInput" type="text" placeholder="SteamID64 opcional..." style="width:150px;">
-              </div>
-              <button id="btnInjectUcmScreenshot" type="button" class="pioneer-primary-btn sam-quick-btn" style="width:100%;" data-i18n="injectUcmScreenshotBtn">📤 2. Subir Captura a Steam Cloud</button>
-              <button id="btnPatchWorkshopHex21" type="button" style="display:none;" data-i18n="patchWorkshopHex21Btn">0x21</button>
-              <textarea id="overwatchScreenshotVdfOutput" readonly rows="2" style="width:100%; display:none; font-family:monospace; font-size:0.72rem;"></textarea>
+            <input id="overwatchScreenshotCustomAppInput" type="text" inputmode="numeric" placeholder="Or paste any AppID or Steam store link">
+
+            <label class="sched-field-label" for="overwatchScreenshotCaptionInput">Title or description</label>
+            <input id="overwatchScreenshotCaptionInput" type="text" placeholder="Optional title shown on the screenshot">
+
+            <label class="sched-field-label" for="overwatchScreenshotTagPresetSelect">Profile tag</label>
+            <select id="overwatchScreenshotTagPresetSelect">
+              <option value="none" selected>No tags</option>
+              <option value="gabe">Tag: Gabe Newell</option>
+              <option value="garry">Tag: Garry Newman</option>
+              <option value="gabe_and_garry">Tag: Gabe + Garry</option>
+              <option value="robin">Tag: Robin Walker</option>
+              <option value="chet">Tag: Chet Faliszek</option>
+              <option value="custom">Tag a SteamID64</option>
+            </select>
+            <div id="overwatchCustomTagWrap" class="cap-custom-tag" hidden>
+              <label class="sched-field-label" for="overwatchScreenshotCustomTagInput">SteamID64</label>
+              <input id="overwatchScreenshotCustomTagInput" type="text" inputmode="numeric" placeholder="7656119…">
+              <p class="cap-help">Optional. Use this only when you want to tag a specific Steam profile.</p>
             </div>
-          </div>
+
+            <div id="overwatchUploadProgress" class="cap-upload-progress" hidden>
+              <div class="progress-bar-bg"><div id="overwatchUploadProgressFill" class="progress-bar-fill" style="width:0%"></div></div>
+              <span id="overwatchUploadProgressText">Uploading…</span>
+            </div>
+            <p id="overwatchScreenshotStatusText" class="pioneer-card-desc" data-i18n="overwatchScreenshotDesc">Choose an image, attach it to any AppID and upload it to your Steam Cloud.</p>
+            <button id="btnInjectUcmScreenshot" type="button" class="btn-main cap-upload-btn" data-i18n="injectUcmScreenshotBtn">Upload to Steam Cloud</button>
+          </section>
         </div>
+
+        <section class="cap-history" aria-label="Session uploads">
+          <div class="sched-live-head">
+            <h4>This session</h4>
+            <span id="overwatchHistoryCount" class="cards-summary">0 uploads</span>
+          </div>
+          <div id="overwatchUploadHistory" class="cap-history-list">
+            <p class="sched-hint">Uploads from this browser session appear here with the real Steam result.</p>
+          </div>
+        </section>
+
+        <input type="file" id="workshopHex21FileInput" accept="image/gif,image/png,image/jpeg" hidden>
+        <select id="overwatchScreenshotDateSelect" hidden>
+          <option value="current" selected>Today</option>
+          <option value="screenshots_beta_feb1_2011">01 Feb 2011</option>
+          <option value="account_oct7_2003">07 Oct 2003</option>
+          <option value="screenshots_day1_2011">24 Feb 2011</option>
+        </select>
+        <button id="btnSaveCustomScreenshotApp" type="button" hidden>Save</button>
+        <button id="btnPatchWorkshopHex21" type="button" hidden data-i18n="patchWorkshopHex21Btn">0x21</button>
+        <textarea id="overwatchScreenshotVdfOutput" readonly rows="2" hidden></textarea>
       </details>
     </section>
 
@@ -869,12 +942,12 @@
     <button type="button" data-view-tab="cards"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M9 8h6M9 12h6"/></svg><span>Cards</span></button>
     <button type="button" data-view-tab="captures"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8a2 2 0 0 1 2-2h2l1.5-2h5L16 6h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.5"/></svg><span>Screenshots</span></button>
   </nav>
-  <script src="/i18n-phrases.js?v=72" defer></script>
-  <script src="/i18n-dom.js?v=72" defer></script>
+  <script src="/i18n-phrases.js?v=73" defer></script>
+  <script src="/i18n-dom.js?v=73" defer></script>
   <script src="/achievement-rarity.js?v=68" defer></script>
   <script src="/achievement-availability.js?v=68" defer></script>
   <script src="/draft-settings.js?v=68" defer></script>
   <script src="/achievement-live.js?v=68" defer></script>
-  <script src="/app.js?v=72" defer></script>
+  <script src="/app.js?v=73" defer></script>
 </body>
 </html>
