@@ -156,8 +156,9 @@ test('failed verification retains previous list with blocked actions and never c
 test('game banners use bounded alternate sources and a designed placeholder after exhaustion',async t=>{
   const account={id:'a',name:'Main',games:[550],gameNames:{550:'Left 4 Dead 2'},connected:true,tokenSource:'environment',cardDropGames:[],sleepMode:{}};
   const w=ui(t,()=>({accounts:[account],presets:[],timezone:'UTC'}));w.testUI.authenticate();await w.testUI.load();const img=w.document.querySelector('.card-banner');
-  assert.match(img.src,/store_item_assets.*header.jpg/);img.dispatchEvent(new w.Event('error'));assert.match(img.src,/cdn.akamai.*header.jpg/);assert.equal(img.hidden,false);
-  img.dispatchEvent(new w.Event('error'));assert.match(img.src,/library_hero.jpg/);img.dispatchEvent(new w.Event('error'));assert.equal(img.hidden,true);const last=img.src;img.dispatchEvent(new w.Event('error'));assert.equal(img.src,last);
+  assert.match(img.src,/library_600x900_2x/);img.dispatchEvent(new w.Event('error'));assert.match(img.src,/library_600x900_2x|capsule_616x353|header.jpg/);assert.equal(img.hidden,false);
+  for (let i = 0; i < 12 && !img.hidden; i++) img.dispatchEvent(new w.Event('error'));
+  assert.equal(img.hidden,true);const last=img.src;img.dispatchEvent(new w.Event('error'));assert.equal(img.src,last);
   assert.match(w.document.querySelector('.game-art-placeholder').textContent,/Left 4 Dead 2/);assert.equal(w.document.querySelector('.game-art').querySelectorAll('img').length,1);
 });
 test('reading alternatives stay in a closed options menu and selection still requests direct verification',async t=>{
@@ -532,32 +533,40 @@ test('SamRewritten tabs, live 1-click controls, Invert page, Statistics editor, 
   assert.ok(rowButtons.includes('Unlock'));
   assert.ok(rowButtons.includes('Lock'));
 
-  // Verify 0ms Optimistic UI: clicking Unlock immediately flips row to Verified & Lock button in 0ms without waiting for network or calling openAchModal
+  // Unlock must wait for Steam confirmation and a fresh reading; the row cannot flip early.
   let resolveChange;
   const prevFetch = w.fetch;
   const achCallsDuringApply = [];
+  let unlockedAfterWrite=false;
   w.fetch = (url, options) => {
     if (url.startsWith('/api/achievements')) achCallsDuringApply.push(url);
     if (url === '/api/achievement/change') {
       return new Promise(r => {
-        resolveChange = () => r({ ok: true, status: 200, json: async () => ({ outcome: 'confirmed', message: 'Applied in background.' }) });
+        resolveChange = () => {
+          unlockedAfterWrite = true;
+          r({ ok: true, status: 200, json: async () => ({ outcome: 'confirmed', message: 'Applied in background.', achievements: liveRows.map(row => row.apiname === 'A1' ? { ...row, unlocked: true, batchSupport: { canRemove: true } } : row) }) });
+        };
       });
+    }
+    if (unlockedAfterWrite && String(url).includes('/api/achievements')) {
+      return Promise.resolve({ ok: true, status: 200, json: async () => ({ ...response(liveRows.map(row => row.apiname==='A1'?{...row,unlocked:true,batchSupport:{canRemove:true},removalSupport:{canRemove:true}}:row)), readingMethod: 'protocol' }) });
     }
     return prevFetch(url, options);
   };
   const unlockBtn = [...w.document.querySelectorAll('#achListContainer .ach-item button')].find(b => b.textContent === 'Unlock');
   unlockBtn.click();
-  // Immediately (0 ms, before resolveChange is called!), the first row is already unlocked and shows 'Lock' (never stuck in 'Applying…')
   const immediateButtons = [...w.document.querySelectorAll('#achListContainer .ach-item button')].map(b => b.textContent);
-  assert.ok(!immediateButtons.includes('Applying…'), 'Buttons must not freeze in Applying…');
-  assert.deepEqual(immediateButtons, ['Lock', 'Lock']);
+  assert.ok(immediateButtons.includes('Unlock') || immediateButtons.includes('Applying…'), 'Unlock must stay pending until Steam confirms');
+  assert.equal(immediateButtons.filter(t => t==='Lock').length, 0, 'A1 must not appear locked before Steam confirms');
+  assert.match(w.document.getElementById('achListContainer').textContent, /Locked/);
   resolveChange();
   await new Promise(r => setImmediate(r));
-  assert.equal(achCallsDuringApply.length, 0, 'directApplyChanges must not re-download the achievement list via openAchModal');
-  // Restore A1 to locked for the next assertions in this test
-  const firstLockBtn = w.document.querySelector('#achListContainer .ach-item button');
+  await new Promise(r => setImmediate(r));
+  assert.ok(achCallsDuringApply.length>=1, 'directApplyChanges must re-read Steam after the write');
+  const firstLockBtn = [...w.document.querySelectorAll('#achListContainer .ach-item button')].find(b => b.textContent === 'Lock');
   w.fetch = prevFetch;
   firstLockBtn.click();
+  await new Promise(r => setImmediate(r));
   await new Promise(r => setImmediate(r));
 
   // Invert page selects all eligible rows (both locked and unlocked)
@@ -825,6 +834,10 @@ test("Personal single-account panel, View Selector, Sound & Streamer Mode, Net E
   assert.ok(w.document.querySelector('meta[property="og:image"]'));
   assert.ok(w.document.querySelector('meta[name="twitter:card"]'));
   assert.ok(w.document.querySelector('link[rel="dns-prefetch"][href="https://community.cloudflare.steamstatic.com"]'));
+  assert.ok(w.document.getElementById('heroCarouselPause'));
+  assert.ok(w.document.getElementById('heroCarouselSound'));
+  assert.ok(w.document.getElementById('gameGalleryModal'));
+  assert.ok(w.document.querySelector('link[href^="/cinema.css"]'));
 
   // 9. Verify v50 Overhaul: SteamDB Achievement Table (#achTableBody), Column Sorting, Achievement Sets (#achSetsNav), Badge Crafter Panel & Claim Daily Points
   const setRows = [
@@ -930,11 +943,14 @@ test("Personal single-account panel, View Selector, Sound & Streamer Mode, Net E
     { apiname: "BASE_1", name: "Base Story", description: "Finish campaign", unlocked: true, percent: 65.0, tier: "Common", set_id: "base", set_name: "Base Game", statId: 1, bitIndex: 0, batchSupport: { canRemove: true } },
     { apiname: "DLC_1", name: "DLC Boss", description: "Defeat expansion boss", unlocked: false, percent: 8.0, tier: "Epic", set_id: "dlc_1", set_name: "Expansion Pack 1", statId: 1, bitIndex: 1, compatibility: { status: "provisional", canUnlock: true } }
   ];
+  let dlcUnlocked = false;
   w.fetch = async (url, opts) => {
     if (url === "/api/achievement/change") {
-      return { ok: true, status: 200, json: async () => ({ outcome: "confirmed", message: "Confirmed." }) };
+      dlcUnlocked = true;
+      return { ok: true, status: 200, json: async () => ({ outcome: "confirmed", message: "Confirmed.", achievements: v51SetRows.map(row => row.apiname==="DLC_1"?{...row,unlocked:true,batchSupport:{canRemove:true}}:row) }) };
     }
-    return { ok: true, status: 200, json: async () => ({ ...response(v51SetRows), readingMethod: "protocol" }) };
+    const rows = dlcUnlocked ? v51SetRows.map(row => row.apiname==="DLC_1"?{...row,unlocked:true,batchSupport:{canRemove:true},removalSupport:{canRemove:true}}:row) : v51SetRows;
+    return { ok: true, status: 200, json: async () => ({ ...response(rows), readingMethod: "protocol" }) };
   };
   w.testUI.activate({ id: "acc1", name: "Main", connected: true, tokenSource: "environment", tokenAccountMatches: true, isCollisionPaused: false, games: [730] });
   await w.testUI.open(730, "Counter-Strike 2", true, "protocol");
@@ -951,11 +967,14 @@ test("Personal single-account panel, View Selector, Sound & Streamer Mode, Net E
 
   // Verify Base Game completion state
 
-  // Click Unlock on DLC_1 -> verify 0ms optimistic UI + native Notification API fired
+  // Click Unlock on DLC_1 -> notification fires only after Steam confirms the write
   const unlockBtn = [...w.document.querySelectorAll("#achTableBody .sam-quick-btn")].find(b => b.textContent === "Unlock");
   assert.ok(unlockBtn);
   unlockBtn.click();
-  assert.ok(desktopNotifications.length >= 1, "Native Windows/Browser Notification API must fire at 0ms on achievement unlock");
+  assert.equal(desktopNotifications.length, 0, "Unlock must not notify before Steam confirms");
+  await new Promise(r => setImmediate(r));
+  await new Promise(r => setImmediate(r));
+  assert.ok(desktopNotifications.length >= 1, "Native Windows/Browser Notification API must fire after Steam confirms the unlock");
   assert.match(desktopNotifications.at(-1).title, /Achievement Unlocked/);
   assert.match(desktopNotifications.at(-1).options.body, /DLC Boss/);
 

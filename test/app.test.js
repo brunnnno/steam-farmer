@@ -612,7 +612,10 @@ test('PIN-free auto-session, direct 1-click unlock/remove, SamRewritten statisti
       if(decoded.explicit_reset&&(!decoded.stats||!decoded.stats.length)){
         for(const k of stateStats.keys())stateStats.set(k,0);
       }
-      for(const s of decoded.stats||[])stateStats.set(Number(s.stat_id),Number(s.stat_value)>>>0);
+      for(const s of decoded.stats||[]){
+        const id=Number(s.stat_id),before=stateStats.get(id)??0,next=Number(s.stat_value)>>>0;
+        stateStats.set(id,decoded.explicit_reset?next:(id===1?(before|next)>>>0:Math.max(before,next)));
+      }
       crc++;
       queueMicrotask(()=>cb(Buffer.from(Schema.CMsgClientStoreUserStatsResponse.encode({game_id:'34830',eresult:1,crc_stats:crc,stats_out_of_date:false,stats_failed_validation:[]}).finish()),{msg:EMsg.ClientStoreUserStatsResponse}));
     }else if(typeof cb==='function'){
@@ -2356,4 +2359,39 @@ test('single personal account mode reconnects instead of creating a second profi
   const html = fs.readFileSync(path.join(__dirname, '../public/index.html'), 'utf8');
   assert.doesNotMatch(html, /\+ Add Account|saasLandingSection|MULTI-ACCOUNT IDLE CLUSTER/);
   assert.match(html, /id="personalConnectSection"/);
+});
+test('game media stays private, caches Steam art and rejects foreign trailer hosts', async t => {
+  const { allowedMediaUrl, buildGameMedia } = require('../lib/steam-media');
+  assert.equal(allowedMediaUrl('https://evil.example/movie.mp4'), '');
+  assert.equal(allowedMediaUrl('http://cdn.cloudflare.steamstatic.com/steam/apps/1/movie_max.mp4'), '');
+  assert.match(allowedMediaUrl('https://cdn.cloudflare.steamstatic.com/steam/apps/5952/movie_max.mp4'), /movie_max\.mp4/);
+  const built = buildGameMedia(550, {
+    name: 'Left 4 Dead 2',
+    header_image: 'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/550/header.jpg',
+    background_raw: 'https://store.akamai.steamstatic.com/images/storepagebackground/app/550',
+    screenshots: [{ path_full: 'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/550/ss_full.1920x1080.jpg', path_thumbnail: 'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/550/ss_thumb.600x338.jpg' }, { path_full: 'https://evil.example/x.jpg' }],
+    movies: [{ id: 5952, name: 'Trailer', highlight: true, mp4: { max: 'https://evil.example/x.mp4' }, webm: { max: 'https://cdn.cloudflare.steamstatic.com/steam/apps/5952/movie_max.webm' } }]
+  });
+  assert.equal(built.screenshots.length, 1);
+  assert.match(built.trailer.webm, /steamstatic\.com/);
+  assert.match(built.trailer.mp4, /movie_max\.mp4/);
+  assert.match(built.portrait, /library_600x900_2x\.jpg/);
+  let reads = 0;
+  const f = await fixture(t, { accounts: [{ id: 'a', name: 'A', games: [550] }] }, { gameMediaReader: async id => { reads++; return buildGameMedia(id, { name: 'Left 4 Dead 2' }); } });
+  assert.equal((await f.request('/api/media/game/550')).response.status, 401);
+  await f.login();
+  const first = await f.request('/api/media/game/550');
+  assert.equal(first.response.status, 200);
+  assert.equal(first.data.appid, 550);
+  assert.equal(first.data.name, 'Left 4 Dead 2');
+  assert.equal((await f.request('/api/media/game/550')).response.status, 200);
+  assert.equal(reads, 1);
+  assert.equal((await f.request('/api/media/game/not-an-id')).response.status, 404);
+  const home = await fetch(f.base + '/');
+  const csp = home.headers.get('content-security-policy') || '';
+  assert.match(csp, /media-src 'self' https:\/\/\*\.steamstatic\.com https:\/\/\*\.akamaihd\.net/);
+  assert.match(csp, /img-src 'self' data: https:\/\/\*\.steamstatic\.com https:\/\/\*\.akamaihd\.net/);
+  assert.doesNotMatch(csp, /img-src 'self' https: data:/);
+  const css = await fetch(f.base + '/cinema.css', { headers: { 'Sec-Fetch-Site': 'cross-site' } });
+  assert.equal(css.status, 200);
 });

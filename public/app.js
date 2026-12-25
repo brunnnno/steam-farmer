@@ -709,7 +709,7 @@ function publicKeyOptions(options) {
 }
 function setAuthError(message) { const el = $('authError'); if (!el) return; el.hidden = !message; el.textContent = message || ''; }
 function renderRecoveryList(target, codes) { if (!target) return; target.replaceChildren(...(codes || []).map(code => { const li = document.createElement('li'); li.textContent = code; return li; })); }
-function showLock() { resetSettingsDrafts();achievementPreviews.clear();loginSerial++;searchSerial++; csrf = ''; authSetupStarted = false; authSetupKey = ''; stopLoginPoll(); if(eventSource){try{eventSource.close();}catch{}eventSource=null;} if($('lockModal')){$('lockModal').hidden=false;$('lockModal').style.display='flex';} if($('securitySettings'))$('securitySettings').hidden=true; $('addAccModal').style.display = 'none'; closeAchModal();accounts=[];active=null;renderAccountsTabs([],'');renderCardFarming(null);$('gamesGrid').replaceChildren();gamesSnapshot='';$('historyList').replaceChildren();$('searchResults').replaceChildren();$('userLabel').textContent='Unlock the panel to view your account';$('connectionDetails').textContent=''; if($('pinInput'))$('pinInput').value=''; if($('setupKeyInput'))$('setupKeyInput').value=''; setAuthError(''); }
+function showLock() { resetSettingsDrafts();achievementPreviews.clear();loginSerial++;searchSerial++; csrf = ''; authSetupStarted = false; authSetupKey = ''; stopLoginPoll(); if(eventSource){try{eventSource.close();}catch{}eventSource=null;} if($('lockModal')){$('lockModal').hidden=false;$('lockModal').style.display='flex';} if($('securitySettings'))$('securitySettings').hidden=true; $('addAccModal').style.display = 'none'; closeAchModal();closeGameGallery();accounts=[];active=null;gameMediaCache.clear();renderAccountsTabs([],'');renderCardFarming(null);$('gamesGrid').replaceChildren();gamesSnapshot='';$('historyList').replaceChildren();$('searchResults').replaceChildren();$('userLabel').textContent='Unlock the panel to view your account';$('connectionDetails').textContent=''; if($('pinInput'))$('pinInput').value=''; if($('setupKeyInput'))$('setupKeyInput').value=''; setAuthError(''); }
 function hideLock() { if($('lockModal')){$('lockModal').style.display='none';$('lockModal').hidden=true;} if($('securitySettings'))$('securitySettings').hidden=false; }
 async function refreshAuthScreen() {
   const status = await fetch('/api/auth/status').then(r => r.json());
@@ -814,6 +814,37 @@ function image(src, className, alternatives=[]) {
   let next=0;
   img.addEventListener('error',()=>{while(next<alternatives.length){try{const u=new URL(alternatives[next++]);if(u.protocol==='https:'){img.src=u.href;img.hidden=false;return;}}catch{}}img.hidden=true;});
   return img;
+}
+function steamAsset(id, file) {
+  return `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${Number(id)}/${file}`;
+}
+function steamAssetFallbacks(id, files) {
+  const list = [];
+  for (const file of files) {
+    list.push(steamAsset(id, file), `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${Number(id)}/${file}`, `https://cdn.cloudflare.steamstatic.com/steam/apps/${Number(id)}/${file}`);
+  }
+  return list;
+}
+const SHOWCASE_FALLBACK = [
+  { id: 1245620, name: 'Elden Ring' },
+  { id: 1091500, name: 'Cyberpunk 2077' },
+  { id: 1174180, name: 'Red Dead Redemption 2' },
+  { id: 292030, name: 'The Witcher 3: Wild Hunt' },
+  { id: 730, name: 'Counter-Strike 2' },
+  { id: 570, name: 'Dota 2' }
+];
+const gameMediaCache = new Map();
+async function loadGameMedia(appid) {
+  const id = Number(appid);
+  if (!Number.isInteger(id) || id < 1 || !csrf) return null;
+  if (gameMediaCache.has(id)) return gameMediaCache.get(id);
+  try {
+    const data = await api('/api/media/game/' + id);
+    if (data && Number(data.appid) === id) gameMediaCache.set(id, data);
+    return data;
+  } catch {
+    return null;
+  }
 }
 let lastBridgeConnected = false;
 function updateLocalBridgeBadge(data) {
@@ -1310,9 +1341,9 @@ function renderDemoCatalog() {
       element('span', title, 'game-art-name')
     );
     const bannerImg = image(
-      `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${id}/header.jpg`,
+      steamAsset(id, libraryViewMode === 'list' ? 'capsule_616x353.jpg' : 'library_600x900_2x.jpg'),
       'card-banner',
-      [`https://cdn.akamai.steamstatic.com/steam/apps/${id}/header.jpg`, `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${id}/library_hero.jpg`]
+      steamAssetFallbacks(id, libraryViewMode === 'list' ? ['capsule_616x353.jpg', 'header.jpg', 'library_hero.jpg'] : ['library_600x900_2x.jpg', 'capsule_616x353.jpg', 'header.jpg', 'library_hero.jpg']).slice(1)
     );
     art.append(fallback, bannerImg, element('div', `#${id}`, 'card-appid'));
     card.append(art);
@@ -1434,6 +1465,8 @@ function setLibraryViewMode(mode) {
   if ($('gamesGrid')) $('gamesGrid').classList.toggle('list-view', libraryViewMode === 'list');
   if ($('btnViewGrid')) $('btnViewGrid').classList.toggle('active', libraryViewMode === 'grid');
   if ($('btnViewList')) $('btnViewList').classList.toggle('active', libraryViewMode === 'list');
+  gamesSnapshot = '';
+  if (active?.games) renderGames(active.games);
 }
 
 function toggleSoundMute() {
@@ -1603,8 +1636,13 @@ function renderGames(games) {
     const title = dropInfo?.name || active.gameNames[id] || `AppID ${id}`; const card = element('div',undefined,'card'+(isRunning?' card-running':''));
     const art=element('div',undefined,'game-art'),fallback=element('div',undefined,'game-art-placeholder');fallback.setAttribute('aria-hidden','true');
     fallback.append(element('span',title.split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join('').toUpperCase(),'game-art-monogram'),element('span',title,'game-art-name'));
-    const banner=image(`https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${id}/header.jpg`,'card-banner',[`https://cdn.akamai.steamstatic.com/steam/apps/${id}/header.jpg`,`https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${id}/library_hero.jpg`]);
-    art.append(fallback,banner,element('div',`#${id}`,'card-appid'));card.append(art);
+    const portrait = libraryViewMode !== 'list';
+    const banner=image(steamAsset(id, portrait ? 'library_600x900_2x.jpg' : 'capsule_616x353.jpg'),'card-banner',steamAssetFallbacks(id, portrait ? ['library_600x900_2x.jpg','capsule_616x353.jpg','header.jpg','library_hero.jpg'] : ['capsule_616x353.jpg','header.jpg','library_hero.jpg']).slice(1));
+    const galleryHit = element('button', undefined, 'card-gallery-hit');
+    galleryHit.type = 'button';
+    galleryHit.setAttribute('aria-label', L('Abrir galería de ' + title, 'Open gallery for ' + title));
+    galleryHit.addEventListener('click', e => { e.stopPropagation(); openGameGallery(id, title); });
+    art.append(fallback,banner,element('div',`#${id}`,'card-appid'),galleryHit);card.append(art);
     const content = element('div',undefined,'card-content');
     const metaRow=element('div',undefined,'card-header-info');
     const stateLabel = isRunning ? (dropInfo ? `🃏 Farmeando Cromos (${dropInfo.remaining} restantes)` : 'Running in Steam') : active?.isPaused ? 'Standby' : cardPriorityActive ? '⏸️ En pausa (Prioridad Cromos)' : 'Ready';
@@ -1856,6 +1894,7 @@ async function openAchModal(id,title,forceRefresh=false,method=active?.connected
   $('achRarityMessage').hidden=true;$('achRarityMessage').textContent='';$('retryAchievementRarity').hidden=true;$('achReadMessage').textContent='';
   $('achReadMode').value=method;
   $('achModal').style.display='flex'; $('achGameTitle').textContent=title; if($('achExternalMeta')){$('achExternalMeta').replaceChildren(createExternalBadgesNode(id));} $('achProgressText').textContent='Loading Steam achievements…'; $('achProgressFill').style.width='0%'; $('achCompatibilitySummary').textContent='';$('achListContainer').replaceChildren(); $('achPrivacyWarning').style.display='none'; $('achievementSource').textContent='';updateSelectionSummary();
+  paintAchModalArt(id);
   const serial = ++achSerial, account = achAccountId,readStarted=performance.now();
   const cacheKey=previewKey(account,id,method),preview=achievementPreviews.get(cacheKey);
   if(preview&&Date.now()-preview.at<300000){
@@ -1923,7 +1962,7 @@ function renderObservedChanges(){
 }
 let lastDirectAchWriteAt = 0;
 async function pollAchievements(context,{signal}){
-  if(typeof window.testUI==='undefined'&&Date.now()-lastDirectAchWriteAt<12000)return;
+  if(experimentBusy)return;
   const suffix=achievementRevision?'&revision='+encodeURIComponent(achievementRevision):'';
   const data=await api(`/api/achievements?accountId=${encodeURIComponent(context.account)}&appid=${context.id}&method=${context.method}&live=1${suffix}`,undefined,{signal});
   if(signal.aborted||!liveAllowed(context))return;
@@ -2341,9 +2380,11 @@ function renderAchModal(page=achievementPage) {
       tdAction.append(element('span',a.unlocked===true?'✓ Verified':a.unlocked===false?'Locked':'Not verified','ach-state'+(a.unlocked===true?' verified':'')));
       if(liveProto){
         const actionWrap=element('div',undefined,'sam-row-actions');
-        if(a.unlocked===true&&!a.serverControlled&&a.apiname){
+        if(a.unlocked===true&&eligibleForLock(a)){
           const remove=button(experimentBusy?'Applying…':'Lock',()=>directApplyChanges({selection:[{apiname:a.apiname,action:'remove'}],resetCounters:true}),'btn-clear sam-quick-btn');
           remove.disabled=experimentBusy||!allowActivation;actionWrap.append(remove);
+        }else if(a.unlocked===true&&a.serverControlled){
+          actionWrap.append(element('small','Protected by Steam','ach-protected'));
         }else if(a.unlocked===false&&!a.serverControlled&&a.apiname){
           const unlock=button(experimentBusy?'Applying…':'Unlock',()=>directApplyChanges({selection:[{apiname:a.apiname,action:'unlock'}]}),'btn-main sam-quick-btn');
           unlock.disabled=experimentBusy||!allowActivation;actionWrap.append(unlock);
@@ -2382,52 +2423,8 @@ async function directApplyChanges({selection,bulkAction,resetCounters,forceFresh
   const id=currentAchAppId,account=activeAccountId,title=currentAchGameName,serial=achSerial;
   const stealth=Boolean($('stealthModeToggle')?.checked);
   const resetToggle=$('samResetStatsOnLockToggle'); const wantReset=resetToggle?resetToggle.checked:true; const effectiveReset=resetCounters!==undefined?Boolean(resetCounters):(wantReset&&(bulkAction==='lock_all'||wipeStats||(Array.isArray(selection)&&selection.some(i=>i.action==='remove'))));
-  const nowSec=Math.floor(Date.now()/1000);
-  const rollback=new Map(currentAchList.map(r=>[r.apiname,{
-    unlocked:r.unlocked,
-    unlockTimestamp:r.unlockTimestamp,
-    batchSupport:r.batchSupport?{...r.batchSupport}:undefined,
-    removalSupport:r.removalSupport?{...r.removalSupport}:undefined,
-    compatibility:r.compatibility?{...r.compatibility}:undefined
-  }]));
-
-  // 0 ms Optimistic UI update in memory before network request
-  const applyRowOptimistic=(row,wantUnlock)=>{
-    row.unlocked=wantUnlock;
-    row.unlockTimestamp=wantUnlock?nowSec:0;
-    row.batchSupport={...(row.batchSupport||{}),canRemove:wantUnlock,canReactivate:!wantUnlock};
-    row.removalSupport={...(row.removalSupport||{}),canRemove:wantUnlock};
-    if(!wantUnlock&&row.compatibility){
-      row.compatibility={...row.compatibility,canUnlock:true,status:row.compatibility.status==='already_unlocked'?'provisional':row.compatibility.status};
-    }
-  };
-  if(bulkAction==='unlock_all'){
-    for(const row of currentAchList){
-      if(!row.serverControlled&&row.unlocked!==true)applyRowOptimistic(row,true);
-    }
-  }else if(bulkAction==='lock_all'||wipeStats){
-    for(const row of currentAchList){
-      applyRowOptimistic(row,false);
-    }
-  }else if(bulkAction==='refresh_dates'){
-    for(const row of currentAchList){
-      if(!row.serverControlled&&row.unlocked===true)applyRowOptimistic(row,true);
-    }
-  }else if(Array.isArray(selection)){
-    const byApi=new Map(currentAchList.map(r=>[r.apiname,r]));
-    for(const item of selection){
-      const row=byApi.get(item.apiname);
-      if(row)applyRowOptimistic(row,item.action==='unlock');
-    }
-    if(selection.length===1){
-      const row=byApi.get(selection[0].apiname);
-      showAchievementToast({name:row?.name||selection[0].apiname,gameName:title,iconUrl:row?.iconOpen,action:selection[0].action});
-    }
-  }
-  clearAchievementSelection();
-  const scroll=$('achListContainer')?.scrollTop||0;
+  experimentBusy=true;
   renderAchModal(achievementPage);
-  if($('achListContainer'))$('achListContainer').scrollTop=scroll;
 
   try{
     const cleanDatesToggle=$('samCleanStaleDatesToggle');
@@ -2450,22 +2447,32 @@ async function directApplyChanges({selection,bulkAction,resetCounters,forceFresh
     lastDirectAchWriteAt=Date.now();
     if(serial===achSerial&&id===currentAchAppId&&account===activeAccountId){
       achievementPreviews.delete(previewKey(account,id,currentAchMethod));
-      achCache.set(`${account}:${id}`,{achievements:currentAchList,statistics:currentStatsList});
-      rememberAchievements(previewKey(account,id,'protocol'),{achievements:currentAchList});
-      if($('undoLastOperationBtn'))$('undoLastOperationBtn').hidden=false;
-      renderAchModal(achievementPage);
-      if(liveContext)achievementLive.start({...liveContext,method:'protocol'});
+      if(Array.isArray(result.achievements)&&result.achievements.length){
+        currentAchList=AchievementRarity.normalizeRows(result.achievements.map(a=>({...a,name:String(a.name||a.apiname||'Achievement'),description:String(a.description||''),unlocked:typeof a.unlocked==='boolean'?a.unlocked:null})));
+      }
+      await openAchModal(id,title,true,'protocol');
+      if(result.outcome==='confirmed'){
+        if($('undoLastOperationBtn'))$('undoLastOperationBtn').hidden=false;
+        if(Array.isArray(selection)&&selection.length===1){
+          const row=(result.achievements||currentAchList).find(a=>a.apiname===selection[0].apiname);
+          const locked=selection[0].action==='remove';
+          if(row&&row.unlocked===(locked?false:true))showAchievementToast({name:row?.name||selection[0].apiname,gameName:title,iconUrl:row?.iconOpen,action:selection[0].action});
+        }
+        notice(result.message||'Steam confirmed the achievement changes.');
+      }else{
+        notice(result.message||'Steam did not confirm the achievement change. The list was re-read from Steam.');
+      }
+    }else{
+      notice(result.message||'Steam confirmed the achievement changes.');
     }
-    notice(result.message||'Steam confirmed the achievement changes.');
   }catch(e){
     if(serial===achSerial&&id===currentAchAppId&&account===activeAccountId){
-      for(const row of currentAchList){
-        const prev=rollback.get(row.apiname);
-        if(prev)Object.assign(row,prev);
-      }
-      renderAchModal(achievementPage);
+      try{await openAchModal(id,title,true,'protocol');}catch{renderAchModal(achievementPage);}
     }
     notice(e.message);
+  }finally{
+    experimentBusy=false;
+    if(serial===achSerial&&account===activeAccountId)renderAchModal(achievementPage);
   }
 }
 
@@ -2577,7 +2584,8 @@ async function confirmChangeSelection(preview,{id,account,serial,version,bulk=fa
   achievementPreviews.clear();experimentBusy=true;$('sharedProgressActions').replaceChildren();updateSelectionSummary();
   try{
     const payload={accountId:account,appid:id,selection:preview.selection,revision:preview.revision,confirmed:true,...(bulk?{bulk:true}:{}),...(bulkAction?{bulkAction}:{}),...(resetCounters?{resetCounters:true}:{})};
-    const result=await api('/api/achievement/change',payload);notice(result.message);
+    const result=await api('/api/achievement/change',payload);
+    notice(result.outcome==='confirmed'?(result.message||'Steam confirmed the achievement changes.'):(result.message||'Steam did not confirm the achievement change. The list was re-read from Steam.'));
   }
   catch(e){notice(e.message);}
   finally{experimentBusy=false;if(serial===achSerial&&id===currentAchAppId&&account===activeAccountId&&$('achModal').style.display==='flex')await openAchModal(id,title,true,'protocol');}
@@ -4135,7 +4143,7 @@ function matchLocalValveExclusives(rawTerm) {
         id: item.id,
         name: `✨ ${item.name} · #${item.id}`,
         cleanName: item.name.replace(/\s*\([^)]*\)\s*$/, ''),
-        img: `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${item.id}/header.jpg`
+        img: steamAsset(item.id, 'header.jpg')
       });
     }
   }
@@ -4144,7 +4152,7 @@ function matchLocalValveExclusives(rawTerm) {
       id: numId,
       name: `➕ Agregar AppID #${numId}`,
       cleanName: `AppID ${numId}`,
-      img: `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${numId}/header.jpg`
+      img: steamAsset(numId, 'header.jpg')
     });
   }
   return matches.slice(0, 6);
@@ -4337,6 +4345,14 @@ let heroCarouselIndex = 0;
 let heroCarouselSlideCount = 0;
 let heroCarouselSnapshot = '';
 let heroCarouselTimer = null;
+let heroCarouselPaused = false;
+let heroCarouselSoundOn = false;
+let heroCarouselSwipeX = 0;
+const heroSlideDuration = 7200;
+
+function prefersReducedMotion() {
+  return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
 
 function stepHeroCarousel(delta) {
   if (heroCarouselSlideCount <= 1) return;
@@ -4350,10 +4366,43 @@ function goToHeroCarouselSlide(idx) {
   updateHeroCarouselPosition();
 }
 
+function restartHeroProgress() {
+  const fill = $('heroCarouselProgressFill');
+  if (!fill) return;
+  fill.style.transition = 'none';
+  fill.style.width = '0%';
+  if (heroCarouselPaused || prefersReducedMotion() || heroCarouselSlideCount <= 1) return;
+  const start = () => {
+    fill.style.transition = `width ${heroSlideDuration}ms linear`;
+    fill.style.width = '100%';
+  };
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(start);
+  else start();
+}
+
+function syncHeroSlideMedia() {
+  const track = $('heroCarouselTrack');
+  if (!track) return;
+  [...track.children].forEach((slide, i) => {
+    const video = slide.querySelector('video.hero-slide-video');
+    if (!video) return;
+    if (i === heroCarouselIndex && !heroCarouselPaused && !prefersReducedMotion()) {
+      video.muted = !heroCarouselSoundOn;
+      if (typeof video.play === 'function') {
+        const play = video.play();
+        if (play && typeof play.catch === 'function') play.catch(() => {});
+      }
+    } else {
+      video.pause();
+      video.classList.remove('is-ready');
+    }
+  });
+}
+
 function updateHeroCarouselPosition() {
   const track = $('heroCarouselTrack');
   if (track) {
-    track.style.transform = `translate3d(-${heroCarouselIndex * 100}%, 0, 0)`;
+    [...track.children].forEach((slide, i) => slide.classList.toggle('is-active', i === heroCarouselIndex));
   }
   const dotsWrap = $('heroCarouselDots');
   if (dotsWrap) {
@@ -4361,13 +4410,124 @@ function updateHeroCarouselPosition() {
       dot.classList.toggle('active', i === heroCarouselIndex);
     });
   }
-  if (track) [...track.children].forEach((slide, i) => slide.classList.toggle('is-active', i === heroCarouselIndex));
-  const fill = $('heroCarouselProgress');
-  if (fill) {
-    fill.style.animation = 'none';
-    void fill.offsetWidth;
-    fill.style.animation = '';
+  restartHeroProgress();
+  syncHeroSlideMedia();
+}
+
+function attachHeroVideo(slide, media) {
+  const trailer = media?.trailer;
+  if (!trailer || prefersReducedMotion()) return;
+  if (typeof matchMedia === 'function' && matchMedia('(max-width: 820px)').matches) return;
+  const video = document.createElement('video');
+  video.className = 'hero-slide-video';
+  video.muted = true;
+  video.loop = true;
+  video.playsInline = true;
+  video.setAttribute('playsinline', '');
+  video.setAttribute('muted', '');
+  video.preload = 'metadata';
+  video.poster = media.libraryHero || media.pageBg || '';
+  const mobile = typeof matchMedia === 'function' && matchMedia('(max-width: 820px)').matches;
+  const webm = mobile ? trailer.previewWebm : trailer.webm;
+  const mp4 = mobile ? trailer.previewMp4 : trailer.mp4;
+  if (webm) {
+    const sourceWebm = document.createElement('source');
+    sourceWebm.src = webm;
+    sourceWebm.type = 'video/webm';
+    video.append(sourceWebm);
   }
+  if (mp4) {
+    const sourceMp4 = document.createElement('source');
+    sourceMp4.src = mp4;
+    sourceMp4.type = 'video/mp4';
+    video.append(sourceMp4);
+  }
+  video.addEventListener('loadedmetadata', () => {
+    try { if (Number.isFinite(video.duration) && video.duration > 10) video.currentTime = Math.min(6, video.duration * 0.12); } catch {}
+  });
+  video.addEventListener('timeupdate', () => { if (video.currentTime > 1.2) video.classList.add('is-ready'); });
+  slide.insertBefore(video, slide.querySelector('.hero-slide-overlay'));
+}
+
+async function enrichHeroSlide(slide, appid) {
+  const media = await loadGameMedia(appid);
+  if (!media || !slide.isConnected) return;
+  const bg = slide.querySelector('.hero-slide-bg');
+  if (bg && media.pageBg && bg.hidden) bg.src = media.pageBg;
+  if (media.screenshots?.[0]?.full && bg && !slide.querySelector('.hero-slide-video')) {
+    // keep library hero as the primary still; screenshots remain for the gallery
+  }
+  const logo = slide.querySelector('.hero-slide-logo');
+  if (logo && media.logo) logo.src = media.logo;
+  attachHeroVideo(slide, media);
+  if (slide.classList.contains('is-active')) syncHeroSlideMedia();
+}
+
+function paintAchModalArt(id) {
+  const box = $('achModalArt');
+  if (!box) return;
+  box.hidden = false;
+  box.replaceChildren(image(steamAsset(id, 'library_hero.jpg'), '', steamAssetFallbacks(id, ['library_hero.jpg', 'page_bg_raw.jpg', 'header.jpg']).slice(1)));
+}
+
+function closeGameGallery() {
+  const modal = $('gameGalleryModal');
+  if (!modal) return;
+  modal.classList.remove('is-open');
+  const stage = $('gameGalleryStage');
+  if (stage) {
+    const video = stage.querySelector('video');
+    if (video) video.pause();
+    stage.replaceChildren();
+  }
+}
+
+async function openGameGallery(appid, title) {
+  const modal = $('gameGalleryModal');
+  const stage = $('gameGalleryStage');
+  const thumbs = $('gameGalleryThumbs');
+  if (!modal || !stage || !thumbs) return;
+  $('gameGalleryTitle').textContent = title || ('AppID ' + appid);
+  modal.classList.add('is-open');
+  stage.replaceChildren(image(steamAsset(appid, 'library_hero.jpg'), '', steamAssetFallbacks(appid, ['library_hero.jpg', 'header.jpg']).slice(1)));
+  thumbs.replaceChildren();
+  const media = await loadGameMedia(appid);
+  if (!modal.classList.contains('is-open')) return;
+  const items = [];
+  if (media?.trailer) items.push({ kind: 'video', media });
+  for (const shot of media?.screenshots || []) items.push({ kind: 'image', src: shot.full, thumb: shot.thumb });
+  if (!items.length) items.push({ kind: 'image', src: steamAsset(appid, 'library_hero.jpg'), thumb: steamAsset(appid, 'header.jpg') });
+  const show = item => {
+    stage.replaceChildren();
+    if (item.kind === 'video') {
+      const video = document.createElement('video');
+      video.controls = true;
+      video.playsInline = true;
+      video.poster = media.libraryHero || '';
+      if (item.media.trailer.webm) {
+        const s = document.createElement('source'); s.src = item.media.trailer.webm; s.type = 'video/webm'; video.append(s);
+      }
+      if (item.media.trailer.mp4) {
+        const s = document.createElement('source'); s.src = item.media.trailer.mp4; s.type = 'video/mp4'; video.append(s);
+      }
+      stage.append(video);
+      const play = video.play();
+      if (play && typeof play.catch === 'function') play.catch(() => {});
+    } else {
+      const img = image(item.src, '', []);
+      img.loading = 'eager';
+      stage.append(img);
+    }
+  };
+  thumbs.replaceChildren(...items.map((item, idx) => {
+    const btn = element('button');
+    btn.type = 'button';
+    btn.append(image(item.kind === 'video' ? (item.media.trailer.thumbnail || media.libraryHero) : item.thumb, '', []));
+    btn.addEventListener('click', () => show(item));
+    if (idx === 0) btn.setAttribute('aria-current', 'true');
+    return btn;
+  }));
+  show(items[0]);
 }
 
 function openSchedulerForGame(appid) {
@@ -4396,17 +4556,14 @@ function renderHeroCarousel(account) {
   const runningSet = new Set(account.isFarming ? (account.runningGames || []) : []);
   const timedMap = new Map((account.activeTimedJobs || []).map(j => [Number(j.appid), j]));
   const dropMap = new Map((account.cardDropGames || []).filter(g => g && g.remaining > 0).map(g => [Number(g.appid), g]));
-  const allIds = [...new Set([
+  let allIds = [...new Set([
     ...[...timedMap.keys()],
     ...(account.runningGames || []),
     ...(account.games || []),
     ...[...dropMap.keys()]
   ])].filter(id => Number.isInteger(Number(id)) && Number(id) > 0).slice(0, 8);
-
-  if (!allIds.length) {
-    section.hidden = true;
-    return;
-  }
+  const usingFallback = !allIds.length;
+  if (usingFallback) allIds = SHOWCASE_FALLBACK.map(g => g.id);
   section.hidden = false;
   const snap = JSON.stringify([account.id, allIds, account.gameNames, [...runningSet], [...timedMap.entries()], [...dropMap.entries()], currentLang]);
   if (snap === heroCarouselSnapshot) return;
@@ -4418,61 +4575,60 @@ function renderHeroCarousel(account) {
     const numId = Number(id);
     const dropInfo = dropMap.get(numId);
     const timedJob = timedMap.get(numId);
-    const title = dropInfo?.name || account.gameNames?.[numId] || `AppID ${numId}`;
+    const fallbackName = SHOWCASE_FALLBACK.find(g => g.id === numId)?.name;
+    const title = dropInfo?.name || account.gameNames?.[numId] || fallbackName || `AppID ${numId}`;
     const isRunning = runningSet.has(numId);
 
-    const slide = element('div', undefined, 'hero-slide');
+    const slide = element('div', undefined, 'hero-slide' + (idx === heroCarouselIndex ? ' is-active' : ''));
     const bgImg = image(
-      `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${numId}/library_hero.jpg`,
+      steamAsset(numId, 'library_hero.jpg'),
       'hero-slide-bg',
-      [
-        `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${numId}/header.jpg`,
-        `https://cdn.akamai.steamstatic.com/steam/apps/${numId}/header.jpg`
-      ]
+      steamAssetFallbacks(numId, ['library_hero.jpg', 'page_bg_raw.jpg', 'header.jpg']).slice(1)
     );
+    bgImg.loading = idx === 0 ? 'eager' : 'lazy';
     const overlay = element('div', undefined, 'hero-slide-overlay');
     const content = element('div', undefined, 'hero-slide-content');
+    const logo = image(steamAsset(numId, 'logo.png'), 'hero-slide-logo', steamAssetFallbacks(numId, ['logo.png']).slice(1));
+    logo.alt = title;
+    logo.loading = 'eager';
 
     const topBadges = element('div', undefined, 'hero-slide-badges');
-    const statusText = timedJob
-      ? `⏱️ SteamHunters Activo (${timedJob.completedCount}/${timedJob.totalCount})`
+    const statusText = usingFallback
+      ? L('Vista previa de biblioteca', 'Library preview')
+      : timedJob
+      ? L(`Programación activa (${timedJob.completedCount}/${timedJob.totalCount})`, `Schedule active (${timedJob.completedCount}/${timedJob.totalCount})`)
       : isRunning
-        ? (dropInfo ? `🃏 Farmeando Cromos (${dropInfo.remaining} restantes)` : '🟢 Farmeando Horas en Vivo')
-        : '⚡ En Biblioteca Activa';
+        ? (dropInfo ? L(`Farmeando cromos (${dropInfo.remaining} restantes)`, `Farming cards (${dropInfo.remaining} left)`) : L('Farmeando horas', 'Farming hours'))
+        : L('En la biblioteca', 'In the library');
     const statusBadge = element('span', statusText, 'hero-status-pill' + (isRunning || timedJob ? ' active' : ''));
     const appBadge = element('span', `AppID #${numId}`, 'hero-appid-pill');
     topBadges.append(statusBadge, appBadge);
 
     const titleEl = element('h3', title, 'hero-slide-title');
+    logo.addEventListener('load', () => { if (logo.naturalWidth > 0) titleEl.classList.add('has-logo'); });
+    if (logo.complete && logo.naturalWidth > 0) titleEl.classList.add('has-logo');
+    logo.addEventListener('error', () => { logo.hidden = true; titleEl.classList.remove('has-logo'); });
     const subEl = element(
       'p',
       timedJob
-        ? `Desbloqueando logros solos en orden de obtención · Próximo: ${timedJob.nextItem?.name || 'en cola'} (${timedJob.nextRunAt ? new Date(timedJob.nextRunAt).toLocaleTimeString('en-US') : 'pronto'})`
-        : L('Mirá sus logros o programalos.', 'View its achievements or schedule them.'),
+        ? L(`Siguiente: ${timedJob.nextItem?.name || 'en cola'}`, `Next: ${timedJob.nextItem?.name || 'queued'}`)
+        : L('Arte oficial de Steam, logros y programación desde esta sala.', 'Official Steam art, achievements and scheduling from this room.'),
       'hero-slide-sub'
     );
 
     const actions = element('div', undefined, 'hero-slide-actions');
-    const achBtn = button(L('🏆 Logros', '🏆 Achievements'), () => openAchModal(numId, title, false, account.connected ? 'auto' : 'web', 'achievements'), 'btn-main sam-quick-btn');
-    const schedBtn = button(L('⏱️ Programar', '⏱️ Schedule'), () => openSchedulerForGame(numId), 'btn-action-sm sam-quick-btn');
-    actions.append(achBtn, schedBtn);
+    if (!usingFallback) {
+      actions.append(
+        button(L('Logros', 'Achievements'), () => openAchModal(numId, title, false, account.connected ? 'auto' : 'web', 'achievements'), 'btn-main sam-quick-btn'),
+        button(L('Programar', 'Schedule'), () => openSchedulerForGame(numId), 'btn-action-sm sam-quick-btn')
+      );
+    }
+    actions.append(button(L('Galería', 'Gallery'), () => openGameGallery(numId, title), 'btn-action-sm sam-quick-btn'));
 
-    const floatPreview = element('div', undefined, 'hero-slide-floating-card');
-    const floatCapsule = image(
-      `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${numId}/header.jpg`,
-      'hero-floating-capsule-img',
-      [`https://cdn.akamai.steamstatic.com/steam/apps/${numId}/header.jpg`]
-    );
-    const floatMeta = element('div', undefined, 'hero-floating-capsule-meta');
-    floatMeta.append(
-      element('strong', title, 'hero-floating-capsule-title'),
-      element('span', isRunning ? '● LIVE IN STEAM' : `APP #${numId}`, 'hero-floating-capsule-badge' + (isRunning ? ' live' : ''))
-    );
-    floatPreview.append(floatCapsule, floatMeta);
-
-    content.append(topBadges, titleEl, subEl, actions);
-    slide.append(bgImg, overlay, content, floatPreview);
+    content.append(topBadges, logo, titleEl, subEl, actions);
+    slide.append(bgImg, overlay, content);
     slides.push(slide);
+    enrichHeroSlide(slide, numId);
 
     const dot = element('button', '', 'hero-carousel-dot' + (idx === heroCarouselIndex ? ' active' : ''));
     dot.type = 'button';
@@ -4489,9 +4645,10 @@ function renderHeroCarousel(account) {
 
   if (!heroCarouselTimer && typeof window.testUI === 'undefined') {
     heroCarouselTimer = setInterval(() => {
-      if (!document.hidden && heroCarouselSlideCount > 1) stepHeroCarousel(1);
-    }, 6500);
+      if (!document.hidden && !heroCarouselPaused && heroCarouselSlideCount > 1) stepHeroCarousel(1);
+    }, heroSlideDuration);
   }
+  updateHeroCarouselPosition();
 }
 
 let schedGamesListSnapshot = '';
@@ -4777,7 +4934,7 @@ function updateSchedBannerForApp(appid) {
   const num = Number(appid || 0);
   const img = $('schedSelectedGameBanner');
   if (img && num > 0) {
-    img.src = `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${num}/header.jpg`;
+    img.src = steamAsset(num, 'library_hero.jpg');
   }
   if (num > 0) {
     const uUrl = `https://steamhunters.com/apps/${num}/users?state=completed`;
@@ -5115,6 +5272,27 @@ async function startDashboardSchedule() {
 
 if ($('heroCarouselPrev')) $('heroCarouselPrev').addEventListener('click', () => stepHeroCarousel(-1));
 if ($('heroCarouselNext')) $('heroCarouselNext').addEventListener('click', () => stepHeroCarousel(1));
+if ($('heroCarouselPause')) $('heroCarouselPause').addEventListener('click', () => {
+  heroCarouselPaused = !heroCarouselPaused;
+  $('heroCarouselPause').textContent = heroCarouselPaused ? L('Seguir presentación', 'Play slideshow') : L('Pausar presentación', 'Pause slideshow');
+  $('heroCarouselPause').setAttribute('aria-pressed', heroCarouselPaused ? 'true' : 'false');
+  updateHeroCarouselPosition();
+});
+if ($('heroCarouselSound')) $('heroCarouselSound').addEventListener('click', () => {
+  heroCarouselSoundOn = !heroCarouselSoundOn;
+  $('heroCarouselSound').setAttribute('aria-pressed', heroCarouselSoundOn ? 'true' : 'false');
+  $('heroCarouselSound').textContent = heroCarouselSoundOn ? L('Silencio', 'Mute') : L('Sonido', 'Sound');
+  syncHeroSlideMedia();
+});
+if ($('heroCarouselViewport')) {
+  $('heroCarouselViewport').addEventListener('pointerdown', e => { heroCarouselSwipeX = e.clientX; });
+  $('heroCarouselViewport').addEventListener('pointerup', e => {
+    const dx = e.clientX - heroCarouselSwipeX;
+    if (Math.abs(dx) > 48) stepHeroCarousel(dx < 0 ? 1 : -1);
+  });
+}
+if ($('gameGalleryClose')) $('gameGalleryClose').addEventListener('click', closeGameGallery);
+if ($('gameGalleryModal')) $('gameGalleryModal').addEventListener('click', e => { if (e.target.id === 'gameGalleryModal') closeGameGallery(); });
 if ($('schedPreviewQueueBtn')) $('schedPreviewQueueBtn').addEventListener('click', () => previewDashboardSchedule());
 if ($('schedStartDashboardBtn')) $('schedStartDashboardBtn').addEventListener('click', () => startDashboardSchedule());
 if ($('schedOpenGameModalBtn')) $('schedOpenGameModalBtn').addEventListener('click', () => {

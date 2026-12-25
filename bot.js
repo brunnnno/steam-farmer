@@ -75,6 +75,7 @@ const { mapLimit, singleflight } = require('./lib/concurrency');
 const {createPercentageReader}=require('./lib/rarity-history');
 const {revisionFor,changesBetween}=require('./lib/achievement-sync');
 const { remote, achievements, parseCards, parseCraftableBadges, craftSteamBadge, estimateCardBatchNet, DEMO_CATALOG, fetchPublicDemoAchievements, exploreDiscoveryQueue, fetchSellableCards, quickSellCards, fetchHowLongToBeat } = require('./lib/steam-data');
+const { fetchGameMedia } = require('./lib/steam-media');
 const {
   RELIC_OFFICIAL_NAMES,
   safeSteamFetch,
@@ -527,7 +528,9 @@ function createApp(options = {}) {
   const percentageCache=new ResultCache({maxBytes:256*1024,maxEntries:16,ttl:3600000}),percentagePending=new Map();
   const livePlayersCache=new ResultCache({maxBytes:32*1024,maxEntries:64,ttl:20000}),livePlayersPending=new Map();
   const searchCache=new ResultCache({maxBytes:64*1024,maxEntries:32,ttl:30000}),searchPending=new Map();
-const staticFiles = new Map(Object.entries({ '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/motion.js': ['motion.js', 'text/javascript'], '/achievement-live.js': ['achievement-live.js','text/javascript'], '/draft-settings.js': ['draft-settings.js','text/javascript'], '/achievement-availability.js': ['achievement-availability.js', 'text/javascript'], '/achievement-rarity.js': ['achievement-rarity.js', 'text/javascript'], '/manifest.json': ['manifest.json', 'application/json'], '/sw.js': ['sw.js', 'text/javascript'], '/i18n-phrases.js': ['i18n-phrases.js', 'text/javascript'], '/i18n-dom.js': ['i18n-dom.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'], '/design.css': ['design.css', 'text/css'], '/logo.svg': ['logo.svg', 'image/svg+xml'], '/favicon.ico': ['logo.svg', 'image/svg+xml'], '/motion-reel.webm': ['motion-reel.webm', 'video/webm'] }).map(([route, [file, type]]) => {
+  const mediaCache=new ResultCache({maxBytes:512*1024,maxEntries:48,ttl:6*3600000}),mediaPending=new Map();
+  const mediaRead=options.gameMediaReader||fetchGameMedia;
+  const staticFiles = new Map(Object.entries({ '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/motion.js': ['motion.js', 'text/javascript'], '/achievement-live.js': ['achievement-live.js','text/javascript'], '/draft-settings.js': ['draft-settings.js','text/javascript'], '/achievement-availability.js': ['achievement-availability.js', 'text/javascript'], '/achievement-rarity.js': ['achievement-rarity.js', 'text/javascript'], '/manifest.json': ['manifest.json', 'application/json'], '/sw.js': ['sw.js', 'text/javascript'], '/i18n-phrases.js': ['i18n-phrases.js', 'text/javascript'], '/i18n-dom.js': ['i18n-dom.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'], '/design.css': ['design.css', 'text/css'], '/cinema.css': ['cinema.css', 'text/css'], '/logo.svg': ['logo.svg', 'image/svg+xml'], '/favicon.ico': ['logo.svg', 'image/svg+xml'], '/motion-reel.webm': ['motion-reel.webm', 'video/webm'] }).map(([route, [file, type]]) => {
     const body = fs.readFileSync(path.join(__dirname, 'public', file));
     return [route, packStaticAsset(body, type)];
   }));
@@ -1355,7 +1358,7 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
     res._forceGzip = req.headers['x-accept-gzip'] === '1';
     let releaseResource;
     res.setHeader('Cache-Control', 'no-store'); res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('X-Frame-Options', 'DENY'); res.setHeader('Referrer-Policy', 'no-referrer');
-    res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https: data:; media-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+    res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https://*.steamstatic.com https://*.akamaihd.net; media-src 'self' https://*.steamstatic.com https://*.akamaihd.net; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
     try {
       const url = new URL(req.url, 'http://localhost');
@@ -1366,7 +1369,7 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
       }
       // Public GET pages may be reached from bookmarks, search engines or external links.
       // All API requests and mutations continue to enforce origin/Fetch Metadata checks.
-      checkOrigin(req, req.method === 'GET' && ['/', '/app.js', '/motion.js', '/achievement-live.js', '/draft-settings.js', '/achievement-availability.js', '/achievement-rarity.js', '/manifest.json', '/sw.js', '/i18n-phrases.js', '/i18n-dom.js', '/style.css', '/design.css', '/logo.svg', '/favicon.ico', '/motion-reel.webm'].includes(url.pathname));
+      checkOrigin(req, req.method === 'GET' && ['/', '/app.js', '/motion.js', '/achievement-live.js', '/draft-settings.js', '/achievement-availability.js', '/achievement-rarity.js', '/manifest.json', '/sw.js', '/i18n-phrases.js', '/i18n-dom.js', '/style.css', '/design.css', '/cinema.css', '/logo.svg', '/favicon.ico', '/motion-reel.webm'].includes(url.pathname));
       if (!['GET', 'POST'].includes(req.method)) throw fail('Method not allowed.', 405);
       if (!url.pathname.startsWith('/api/')) {
         if (req.method !== 'GET') throw fail('Route not found.', 404);
@@ -1521,7 +1524,7 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
         data = await readBody(req);
       }
       if(['/api/achievement/progress-preview','/api/achievement/float-progress-preview','/api/achievement/float-search','/api/audit/residue','/api/audit/residue/fix','/api/restore-points','/api/achievement/shared-progress-preview','/api/achievement/unlock','/api/achievement/change-preview','/api/achievement/change','/api/achievement/changes','/api/achievement-experiment','/api/stats','/api/achievement/import','/api/achievement/undo','/api/achievement/bulk-apps'].includes(url.pathname)){try{releaseResource=budget.acquire('heavy');}catch(e){if(!data?.directApply&&!['/api/achievement/change','/api/achievement/changes','/api/stats','/api/achievement/undo','/api/achievement/bulk-apps'].includes(url.pathname))throw e;}}
-      else if(['/api/search','/api/game-requirements','/api/achievement/percentages','/api/claim-free','/api/achievement/history','/api/achievement/timed','/api/achievement/backlog','/api/achievement/export','/api/achievement/analytics','/api/achievement/copy-timings','/api/cards/inventory','/api/cards/estimate','/api/cards/sell','/api/badges/craft','/api/cluster/status','/api/cluster/action','/api/game/inspect-start','/api/game/inspect-stop','/api/points/claim-daily','/api/account/claim-free-pack','/api/account/toggle-privacy','/api/account/loyalty-summary'].includes(url.pathname)||/^\/api\/games\/\d+\/(live-players|donor-schema)$/.test(url.pathname))releaseResource=budget.acquire('small');
+      else if(['/api/search','/api/game-requirements','/api/achievement/percentages','/api/claim-free','/api/achievement/history','/api/achievement/timed','/api/achievement/backlog','/api/achievement/export','/api/achievement/analytics','/api/achievement/copy-timings','/api/cards/inventory','/api/cards/estimate','/api/cards/sell','/api/badges/craft','/api/cluster/status','/api/cluster/action','/api/game/inspect-start','/api/game/inspect-stop','/api/points/claim-daily','/api/account/claim-free-pack','/api/account/toggle-privacy','/api/account/loyalty-summary'].includes(url.pathname)||/^\/api\/games\/\d+\/(live-players|donor-schema)$/.test(url.pathname)||/^\/api\/media\/game\/\d+$/.test(url.pathname))releaseResource=budget.acquire('small');
       if (url.pathname === '/api/panel/logout' && req.method === 'POST') {
         for (const [id, a] of attempts) if (a.owner === token) cancelAttempt(id);
         sessions.delete(token);
@@ -1602,6 +1605,19 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
         throw fail('Password login was replaced by Passkey, authenticator code or recovery code.', 410);
       }
       if (url.pathname === '/api/status' && req.method === 'GET') return json(res, 200, buildStatusPayload(session));
+      const mediaMatch = url.pathname.match(/^\/api\/media\/game\/(\d+)$/);
+      if (mediaMatch && req.method === 'GET') {
+        const id = appId(mediaMatch[1]);
+        const cached = mediaCache.get(String(id));
+        if (cached) return json(res, 200, cached);
+        rate(`media:${token}`, 40, 60000);
+        const payload = await singleflight(mediaPending, String(id), async () => {
+          const result = await mediaRead(id, remote);
+          mediaCache.set(String(id), result);
+          return result;
+        });
+        return json(res, 200, payload);
+      }
       if (url.pathname === '/api/events' && req.method === 'GET') {
         const accountId = url.searchParams.get('account') || url.searchParams.get('accountId') || '';
         res.writeHead(200, {
@@ -3273,12 +3289,9 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
           let writeSelection=selected;
           let expectedRevision=data.revision;
           let preloadedSnapshot=null,preloadedReceipts=null;
-          const forceLockAll=Boolean((directApply||wipeStats)&&(bulkAction==='lock_all'||wipeStats||(Array.isArray(writeSelection)&&writeSelection.some(s=>s.action==='remove'))));
+          const forceLockAll=Boolean(bulkAction==='lock_all'||wipeStats);
           if(!writeSelection&&bulkAction||directApply){
             const [snapshot,receipts]=await Promise.all([progressSnapshotRead(client,id,{skipLibrarySummary:directApply}),operations.latest(identity,id)]);current();
-            if(forceLockAll&&Array.isArray(snapshot?.stats)&&snapshot.stats.every(s=>(Number(s.stat_value)>>>0)===0)){
-              Object.defineProperty(snapshot,'_reconciledFromSteam',{value:true,enumerable:false,configurable:true});
-            }
             preloadedSnapshot=snapshot;preloadedReceipts=receipts;
             if(!writeSelection&&bulkAction)writeSelection=buildBulkSelection(snapshot,id,bulkAction,receipts,{filterNames,allowRetoggle,forceLockAll});
             if(directApply){
@@ -3289,6 +3302,38 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
           const result=await changesWrite(client,id,writeSelection,{expectedRevision,initialSnapshot:preloadedSnapshot,initialReceipts:preloadedReceipts,fastDirect:directApply,preserveGamesPlayed:true,bulk,bulkAction,wipeStats:Boolean(wipeStats||bulkAction==='lock_all'),forceLockAll,resetCounters,allowRetoggle,forceFreshTimestamp,preserveRetainedDates,overrideCooldown,stealth,readHistory:()=>operations.latest(identity,id),beforeSend:async plan=>{if(!directApply)await persistence?.flush();current();const intent=hasSchema?await operations.reserve(identity,plan,{overrideCooldown}):cleanOperation({...plan,operationId:crypto.randomUUID(),checkedAt:new Date().toISOString(),outcome:'requested'});current();st.lastAchievementWrite=Date.now();if(bulkAction==='lock_all'||wipeStats||(Array.isArray(writeSelection)&&writeSelection.some(s=>s.action==='remove')))st.lastLockedAppId=id;else if(st.lastLockedAppId===id)st.lastLockedAppId=null;if(!stealth){try{if(typeof client.gamesPlayed==='function'){const nextPlayed=st.inspectingAppId===id?[id,...st.playedGames.filter(x=>x!==id)].slice(0,32):[id];client.gamesPlayed(nextPlayed);st.playedGames=nextPlayed;}}catch{}}return intent;}});
           if(hasSchema){try{await operations.finish(identity,result);}catch{result.historyPersisted=false;result.message+=' History saving failed. The durable intent must be reviewed; do not retry.';}}
           lastOperations.set(`${acc.id}:${id}`,{selection:writeSelection,at:new Date().toISOString()});
+          const observed=Array.isArray(result.achievements)?result.achievements:null;
+          if(result.outcome==='confirmed'&&Array.isArray(writeSelection)&&observed){
+            const byApi=new Map(observed.map(a=>[a.apiname,a]));
+            const missed=writeSelection.filter(item=>{
+              const row=byApi.get(item.apiname);
+              return !row||row.unlocked!==(item.action==='unlock');
+            });
+            if(missed.length){
+              result.outcome='unknown';
+              result.message='Steam did not keep every requested achievement change. The list was re-read from Steam.';
+            }else result.verifiedFromSteam=true;
+          }else if(typeof client?._send==='function'&&client.steamID&&progressSnapshotRead===requestSnapshot){
+            try{
+              const fresh=await progressSnapshotRead(client,id,{skipLibrarySummary:true,skipReconcile:true,timeoutMs:4000});
+              const view=parseSnapshot(fresh,id);
+              result.achievements=view.achievements;
+              result.verifiedFromSteam=true;
+              if(result.outcome==='confirmed'&&Array.isArray(writeSelection)){
+                const byApi=new Map(view.achievements.map(a=>[a.apiname,a]));
+                const missed=writeSelection.filter(item=>{
+                  const row=byApi.get(item.apiname);
+                  return !row||row.unlocked!==(item.action==='unlock');
+                });
+                if(missed.length){
+                  result.outcome='unknown';
+                  result.message='Steam did not keep every requested achievement change. The list was re-read from Steam.';
+                }
+              }
+            }catch{
+              result.verifiedFromSteam=Array.isArray(result.achievements);
+            }
+          }
           if(result.outcome==='confirmed'&&Array.isArray(writeSelection)&&writeSelection.length){
             const firstItem=writeSelection.find(s=>s.action==='unlock')||writeSelection[0];
             if(firstItem){
@@ -3842,7 +3887,7 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
   for(const acc of cfg.accounts)stateFor(acc.id).isPaused=Boolean(acc.paused);
   if(persistence)persistence.onFailure=()=>{for(const id of clients.keys())disconnect(id);};
   if (options.connect !== false) cfg.accounts.forEach(connect);
-  return { server, cfg, vault, clients, states, attempts, sessions, journal, persistence, timedManager, startConnections:()=>{persistence?.assert();cfg.accounts.forEach(connect);}, close: async () => { closing = true; timedManager.cancelAll(); timers.forEach(clearInterval); if (sseBroadcastTimer) clearTimeout(sseBroadcastTimer); for (const id of attempts.keys()) cancelAttempt(id); for (const id of clients.keys()) disconnect(id); sessions.clear(); achievementCache.clear();requirementsCache.clear();percentageCache.clear();livePlayersCache.clear();searchCache.clear(); percentagesRead.clear?.(); if (server.listening) await new Promise(resolve => { server.close(resolve); server.closeAllConnections(); }); await journal.close(); } };
+  return { server, cfg, vault, clients, states, attempts, sessions, journal, persistence, timedManager, startConnections:()=>{persistence?.assert();cfg.accounts.forEach(connect);}, close: async () => { closing = true; timedManager.cancelAll(); timers.forEach(clearInterval); if (sseBroadcastTimer) clearTimeout(sseBroadcastTimer); for (const id of attempts.keys()) cancelAttempt(id); for (const id of clients.keys()) disconnect(id); sessions.clear(); achievementCache.clear();requirementsCache.clear();percentageCache.clear();livePlayersCache.clear();searchCache.clear();mediaCache.clear(); percentagesRead.clear?.(); if (server.listening) await new Promise(resolve => { server.close(resolve); server.closeAllConnections(); }); await journal.close(); } };
 }
 if (require.main === module) {
   if (process.env.ENABLE_ENV_AUTOLOGIN !== '1') {
