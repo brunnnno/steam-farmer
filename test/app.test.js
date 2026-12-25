@@ -8,7 +8,8 @@ const { EventEmitter } = require('node:events');
 const { createApp } = require('../bot');
 const { atomicWrite, Vault, appId, hour, sleepNow } = require('../lib/core');
 const { parseXml, parseHtml, parseCards } = require('../lib/steam-data');
-const PASSWORD = 'panel-test-password-123';
+const { totp } = require('../lib/panel-auth');
+const TOTP_SECRET = 'JBSWY3DPEHPK3PXP';
 test('live readings coalesce, use scoped revisions, detect external changes and never send writes',async t=>{
   let reads=0,unlocked=false,progress=1,writes=0;
   const f=await fixture(t,{accounts:[{id:'a',name:'A',games:[]}]},{protocolReader:async()=>{reads++;return {source:'Steam synthetic',verified:true,checkedAt:new Date().toISOString(),achievements:[{apiname:'A',name:'A',unlocked,compatibility:{status:'provisional',canUnlock:!unlocked},progressDetails:{statName:'COUNT',type:'1',maximum:10,currentValue:progress}}]};},individualWriter:async()=>{writes++;},changesWriter:async()=>{writes++;}});
@@ -85,8 +86,8 @@ test('reviewed selections require authentication, CSRF, main identity, migration
 test('chunked oversized JSON returns a structured 413 and coercible nonnumeric IDs are rejected',async t=>{
   const f=await fixture(t,{accounts:[{id:'a',name:'A',games:[]}]});await f.login();
   for(const appid of [true,false,[550],{value:550},'0x226','5.5e2'])assert.equal((await f.request('/api/add',{accountId:'a',appid})).response.status,400);
-  const http=require('node:http'),token=[...f.app.sessions.keys()][0],csrf=f.app.sessions.get(token).csrf;
-  const response=await new Promise((resolve,reject)=>{const req=http.request(f.base+'/api/add',{method:'POST',headers:{Cookie:'sf_session='+token,'X-CSRF-Token':csrf,'Content-Type':'application/json'}},res=>{let body='';res.on('data',c=>body+=c);res.on('end',()=>resolve({status:res.statusCode,body}));});req.on('error',reject);req.write('{"accountId":"a","value":"'+'x'.repeat(40000));req.end('x'.repeat(40000)+'"}');});assert.equal(response.status,413);assert.match(response.body,/Request too large/);
+  const http=require('node:http'),login=await f.login(),cookie=login.response.headers.get('set-cookie').split(';')[0];
+  const response=await new Promise((resolve,reject)=>{const req=http.request(f.base+'/api/add',{method:'POST',headers:{Cookie:cookie,'X-CSRF-Token':login.data.csrf,'Content-Type':'application/json'}},res=>{let body='';res.on('data',c=>body+=c);res.on('end',()=>resolve({status:res.statusCode,body}));});req.on('error',reject);req.write('{"accountId":"a","value":"'+'x'.repeat(40000));req.end('x'.repeat(40000)+'"}');});assert.equal(response.status,413);assert.match(response.body,/Request too large/);
 });
 test('API readings disable HTTP caching of private state',async t=>{
   const f=await fixture(t);await f.login();assert.equal((await f.request('/api/status')).response.headers.get('cache-control'),'no-store');
@@ -176,9 +177,7 @@ class FakeUser extends EventEmitter {
 async function fixture(t, config = {}, options = {}) {
   const directory=fs.mkdtempSync(path.join(os.tmpdir(),'steamfarmer-test-'));
   atomicWrite(path.join(directory,'config.json'),{timezone:'America/Montevideo',accounts:[],discordWebhook:'',...config});
-  const prev=process.env.PANEL_PASSWORD;process.env.PANEL_PASSWORD=PASSWORD;
-  const app=createApp({directory,silent:true,connect:false,SteamUser:FakeUser,LoginSession:FakeLogin,achievements:async()=>({achievements:[{apiname:'REAL',unlocked:false}],verified:true}),...options});
-  if(prev===undefined)delete process.env.PANEL_PASSWORD;else process.env.PANEL_PASSWORD=prev;
+  const app=createApp({directory,silent:true,connect:false,SteamUser:FakeUser,LoginSession:FakeLogin,panelTotpSecret:TOTP_SECRET,achievements:async()=>({achievements:[{apiname:'REAL',unlocked:false}],verified:true}),...options});
   await new Promise(resolve=>app.server.listen(0,'127.0.0.1',resolve));
   const base=`http://127.0.0.1:${app.server.address().port}`;let cookie='',csrf='';
   async function request(route,body,opts={}) {
@@ -187,7 +186,7 @@ async function fixture(t, config = {}, options = {}) {
     const response=await fetch(base+route,{method:body===undefined?'GET':'POST',headers,body:body===undefined?undefined:JSON.stringify(body)});
     const data=await response.json();return {response,data};
   }
-  async function login(){const r=await request('/api/panel/login',{password:PASSWORD});assert.equal(r.response.status,200);cookie=r.response.headers.get('set-cookie').split(';')[0];csrf=r.data.csrf;return r;}
+  async function login(){const r=await request('/api/auth/login/totp',{code:totp(TOTP_SECRET)});assert.equal(r.response.status,200);cookie=r.response.headers.get('set-cookie').split(';')[0];csrf=r.data.csrf;return r;}
   t.after(async()=>{await app.close();fs.rmSync(directory,{recursive:true,force:true});});
   return {app,request,login,directory,base};
 }
@@ -262,7 +261,7 @@ test('login móvil asíncrono y cancelación impiden guardar una sesión tardía
   const next=await f.request('/api/steam/login',{user:'owner',password:'pw'});FakeLogin.latest.emit('authenticated');
   const status=await f.request('/api/steam/login-status?attemptId='+next.data.attemptId);assert.equal(status.data.phase,'authenticated');
 });
-test('límite de intentos del panel',async t=>{const f=await fixture(t);for(let i=0;i<5;i++)assert.equal((await f.request('/api/panel/login',{password:'bad'})).response.status,401);assert.equal((await f.request('/api/panel/login',{password:'bad'})).response.status,429);});
+test('límite de intentos del panel',async t=>{const f=await fixture(t);for(let i=0;i<4;i++)assert.equal((await f.request('/api/auth/login/totp',{code:'000000'})).response.status,401);assert.equal((await f.request('/api/auth/login/totp',{code:'000000'})).response.status,429);assert.equal((await f.request('/api/auth/login/totp',{code:totp(TOTP_SECRET)})).response.status,429);});
 test('migración elimina secretos y marcas locales, conserva lista de juegos',async t=>{
   const f=await fixture(t,{user:'owner',pass:'old-password',refreshToken:token(),webPin:'1234',games:[730],unlockedAchievements:{730:['FAKE']},achievementQueue:[{apiname:'FAKE'}]});
   const disk=fs.readFileSync(path.join(f.directory,'config.json'),'utf8');
@@ -279,9 +278,9 @@ test('health público para Render/UptimeRobot sin revelar datos',async t=>{
 test('Render origen automático, Secure cookie y CSRF detrás del proxy',async t=>{
   const old=process.env.RENDER_EXTERNAL_URL;process.env.RENDER_EXTERNAL_URL='https://steamfarmer-test.onrender.com';
   let f;try{f=await fixture(t);}finally{if(old===undefined)delete process.env.RENDER_EXTERNAL_URL;else process.env.RENDER_EXTERNAL_URL=old;}
-  const result=await f.request('/api/panel/login',{password:PASSWORD},{headers:{Origin:'https://steamfarmer-test.onrender.com'}});
+  const result=await f.request('/api/auth/login/totp',{code:totp(TOTP_SECRET)},{headers:{Origin:'https://steamfarmer-test.onrender.com'}});
   assert.equal(result.response.status,200);assert.match(result.response.headers.get('set-cookie'),/Secure/);
-  assert.equal((await f.request('/api/panel/login',{password:PASSWORD},{headers:{Origin:'https://different.example'}})).response.status,403);
+  assert.equal((await f.request('/api/auth/login/totp',{code:totp(TOTP_SECRET)},{headers:{Origin:'https://different.example'}})).response.status,403);
 });
 test('token privado de Render sobrevive recreación de datos sin renovación ni publicación',async t=>{
   const savedToken=token(), previous=process.env.STEAM_REFRESH_TOKEN;process.env.STEAM_REFRESH_TOKEN=savedToken;
@@ -299,7 +298,7 @@ test('entrada desde ChatGPT permite el panel público pero rechaza API y POST ex
   assert.equal((await fetch(f.base+'/app.js',{headers})).status,200);
   assert.equal((await fetch(f.base+'/manifest.json',{headers})).status,200);
   await f.login();assert.equal((await f.request('/api/status',undefined,{headers})).response.status,403);
-  assert.equal((await f.request('/api/panel/login',{password:PASSWORD},{headers})).response.status,403);
+  assert.equal((await f.request('/api/auth/login/totp',{code:totp(TOTP_SECRET)},{headers})).response.status,403);
   assert.equal((await f.request('/api/add',{accountId:'main',appid:730},{headers})).response.status,403);
   const badHost = await new Promise(resolve => require('node:http').get(f.base+'/', { headers: { Host: 'evil.example' } }, response => { response.resume(); resolve(response.statusCode); }));
   assert.equal(badHost,403);
@@ -594,15 +593,11 @@ test('PIN-free auto-session, direct 1-click unlock/remove, SamRewritten statisti
   const f=await fixture(t,{accounts:[{id:'user2',name:'Secondary',user:'user2',games:[],gameNames:{}}]});
   f.app.vault.set('user2',token());
 
-  // 1. Verify PIN-free auto-session via GET /api/panel/session without calling /api/panel/login
-  const autoSess=await fetch(f.base+'/api/panel/session');
-  assert.equal(autoSess.status,200);
-  const autoCookie=autoSess.headers.get('set-cookie').split(';')[0];
-  const autoCsrf=(await autoSess.json()).csrf;
-  assert.ok(autoCookie.startsWith('sf_session='));
-  assert.equal(typeof autoCsrf,'string');
-  const autoStatus=await fetch(f.base+'/api/status',{headers:{Cookie:autoCookie}});
-  assert.equal(autoStatus.status,200);
+  // 1. Fail-closed: GET /api/panel/session without authentication does not open the dashboard
+  const closed=await fetch(f.base+'/api/panel/session');
+  assert.equal(closed.status,401);
+  const closedStatus=await fetch(f.base+'/api/status');
+  assert.equal(closedStatus.status,401);
 
   const adminLoginRes = await f.login();
   const adminCookie = adminLoginRes.response.headers.get('set-cookie').split(';')[0];
@@ -1203,10 +1198,8 @@ test('PIN-free auto-session, direct 1-click unlock/remove, SamRewritten statisti
   assert.ok(writeDurationMs < 100, `Direct achievement write took ${writeDurationMs.toFixed(1)}ms (expected < 100ms)`);
 
   // 18. v50 SSE (/api/events), Hover Prefetch Alias (/api/achievements/:appid), and Points Shop Daily Claimer (/api/points/claim-daily)
-  const unlinkedSseRes = await fetch(f.base + "/api/events?account=user2&once=1", { headers: { Cookie: autoCookie } });
-  assert.equal(unlinkedSseRes.status, 200);
-  const unlinkedSseBody = await unlinkedSseRes.text();
-  assert.doesNotMatch(unlinkedSseBody, /"user2"/);
+  const unlinkedSseRes = await fetch(f.base + "/api/events?account=user2&once=1");
+  assert.equal(unlinkedSseRes.status, 401);
 
   const sseRes = await fetch(f.base + "/api/events?account=user2&once=1", { headers: { Cookie: adminCookie } });
   assert.equal(sseRes.status, 200);

@@ -40,13 +40,13 @@ function heap() { global.gc(); global.gc(); return process.memoryUsage().heapUse
     cardDropGames: [], sleepMode: { enabled: false, start: 3, end: 8 }
   }));
   fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ timezone: 'UTC', discordWebhook: '', accounts }));
-  process.env.PANEL_PASSWORD = 'memory-smoke-password';
   const { createApp } = require('../bot.js');
-  const app = createApp({ directory: dir, silent: true, SteamUser: FakeUser, protocolReader: async () => ({ verified: true, achievements: [] }) });
+  const app = createApp({ directory: dir, silent: true, panelTotpSecret: 'JBSWY3DPEHPK3PXP', SteamUser: FakeUser, protocolReader: async () => ({ verified: true, achievements: [] }) });
   await new Promise(resolve => app.server.listen(0, '127.0.0.1', resolve));
   const base = `http://127.0.0.1:${app.server.address().port}`;
 
-  const login = await fetch(base + '/api/panel/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: process.env.PANEL_PASSWORD }) });
+  const { totp } = require('../lib/panel-auth');
+  const login = await fetch(base + '/api/auth/login/totp', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: totp('JBSWY3DPEHPK3PXP') }) });
   const cookie = login.headers.get('set-cookie').split(';')[0];
   const routes = ['/api/status', '/style.css', '/app.js', '/', ...accounts.map(a => `/api/status?accountId=${a.id}`)];
 

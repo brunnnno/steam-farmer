@@ -9,11 +9,12 @@ const http = require('node:http');
 const { EventEmitter } = require('node:events');
 const { atomicWrite } = require('../lib/core');
 const { createApp } = require('../bot.js');
+const { totp } = require('../lib/panel-auth');
 const { negotiateEncoding, packStaticAsset, selectStaticPayload, matchesEtag } = require('../lib/http-encoding');
 const { mapLimit, singleflight } = require('../lib/concurrency');
 const { ResultCache } = require('../lib/cache');
 
-const PASSWORD = 'performance-test-password';
+const TOTP_SECRET = 'JBSWY3DPEHPK3PXP';
 
 class FakeUser extends EventEmitter {
   constructor() { super(); this.steamID = { toString: () => '76561198000000001' }; this.playingState = { blocked: false }; }
@@ -35,9 +36,7 @@ function rawGet(url, headers = {}) {
 async function fixture(t, config = {}) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'steamfarmer-perf-'));
   atomicWrite(path.join(directory, 'config.json'), { timezone: 'UTC', accounts: [], discordWebhook: '', ...config });
-  const previous = process.env.PANEL_PASSWORD; process.env.PANEL_PASSWORD = PASSWORD;
-  const app = createApp({ directory, silent: true, connect: false, SteamUser: FakeUser });
-  if (previous === undefined) delete process.env.PANEL_PASSWORD; else process.env.PANEL_PASSWORD = previous;
+  const app = createApp({ directory, silent: true, connect: false, SteamUser: FakeUser, panelTotpSecret: TOTP_SECRET });
   await new Promise(resolve => app.server.listen(0, '127.0.0.1', resolve));
   const base = `http://127.0.0.1:${app.server.address().port}`;
   t.after(async () => { await app.close(); fs.rmSync(directory, { recursive: true, force: true }); });
@@ -77,7 +76,7 @@ test('static assets are precompressed and keep conditional requests', async t =>
 
 test('JSON APIs compress when the client accepts gzip or brotli', async t => {
   const f = await fixture(t, { accounts: [{ id: 'a', name: 'A', games: Array.from({ length: 32 }, (_, i) => 200 + i), gameNames: Object.fromEntries(Array.from({ length: 32 }, (_, i) => [200 + i, `Game ${i} with a reasonably long title`])), sleepMode: { enabled: false, start: 3, end: 8 } }] });
-  const login = await fetch(f.base + '/api/panel/login', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept-Encoding': 'gzip' }, body: JSON.stringify({ password: PASSWORD }) });
+  const login = await fetch(f.base + '/api/auth/login/totp', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept-Encoding': 'gzip' }, body: JSON.stringify({ code: totp(TOTP_SECRET) }) });
   const cookie = login.headers.get('set-cookie').split(';')[0];
   const gzip = await rawGet(f.base + '/api/status', { Cookie: cookie, 'Accept-Encoding': 'gzip' });
   assert.equal(gzip.headers['content-encoding'], 'gzip');
@@ -119,16 +118,16 @@ test('SSE status streams stay isolated and search plus live-player lookups can b
   const f = await fixture(t, { accounts: [{ id: 'mine', name: 'Mine', games: [] }, { id: 'other', name: 'Other', games: [] }] });
   assert.equal(f.app.cfg.accounts.length, 1);
   assert.equal(f.app.cfg.accounts[0].id, 'mine');
-  const login = await fetch(f.base + '/api/panel/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: PASSWORD }) });
+  const login = await fetch(f.base + '/api/auth/login/totp', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: totp(TOTP_SECRET) }) });
   const cookie = login.headers.get('set-cookie').split(';')[0];
   const sse = await fetch(f.base + '/api/events?account=mine&once=1', { headers: { Cookie: cookie, 'Accept-Encoding': 'identity' } });
   const body = await sse.text();
   assert.match(body, /"mine"/);
   assert.doesNotMatch(body, /"other"/);
   const guest = await fetch(f.base + '/api/panel/session');
-  const guestCookie = guest.headers.get('set-cookie').split(';')[0];
-  const guestSse = await fetch(f.base + '/api/events?account=mine&once=1', { headers: { Cookie: guestCookie, 'Accept-Encoding': 'identity' } });
-  assert.doesNotMatch(await guestSse.text(), /"mine"/);
+  assert.equal(guest.status, 401);
+  const guestSse = await fetch(f.base + '/api/events?account=mine&once=1', { headers: { 'Accept-Encoding': 'identity' } });
+  assert.equal(guestSse.status, 401);
 
   const session = await fetch(f.base + '/api/panel/session', { headers: { Cookie: cookie } });
   const csrf = (await session.json()).csrf;
@@ -156,7 +155,7 @@ test('redundant configuration saves skip rewriting an unchanged file', async t =
   const before = fs.statSync(file);
   await new Promise(r => setTimeout(r, 20));
   f.app.cfg.accounts[0].paused = true;
-  const login = await fetch(f.base + '/api/panel/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: PASSWORD }) });
+  const login = await fetch(f.base + '/api/auth/login/totp', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: totp(TOTP_SECRET) }) });
   assert.equal(login.status, 200);
   const afterLogin = fs.statSync(file);
   // Login does not mutate account configuration; an unchanged payload must keep the same bytes.

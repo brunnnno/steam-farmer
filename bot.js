@@ -24,8 +24,9 @@ if (SteamUser?.prototype && !SteamUser.prototype.__sfWebLogOnGuarded) {
 require('./lib/proto-wire').installSendShim(SteamUser);
 const MAX_STEAM_CONNECTIONS = 12;
 const { LoginSession, EAuthTokenPlatformType, EAuthSessionGuardType } = require('steam-session');
-const { atomicWrite, appId, hour, sleepNow, sleepEndsAt, hashPassword, verifyPassword, Vault, validClientToken } = require('./lib/core');
+const { atomicWrite, appId, hour, sleepNow, sleepEndsAt, Vault, validClientToken } = require('./lib/core');
 const { generateQrSvg } = require('./lib/qr-svg');
+const panelAuth = require('./lib/panel-auth');
 const {
   readProtocol,
   parseSnapshot,
@@ -139,16 +140,45 @@ function createApp(options = {}) {
     for (const acc of cfg.accounts) if (acc.id !== preferred.id) { try { vault.remove(acc.id); } catch {} }
     cfg.accounts = [preferred];
   }
-  if (!cfg.panelAuth) {
-    const password = process.env.PANEL_PASSWORD || crypto.randomBytes(18).toString('base64url');
-    if (password.length < 12 || password.length > 256) throw new Error('PANEL_PASSWORD must contain 12 to 256 characters.');
-    cfg.panelAuth = hashPassword(password);
-    if (!process.env.PANEL_PASSWORD && !options.silent) {
-      const passwordFile = path.join(directory, 'initial-panel-password.txt');
-      fs.writeFileSync(passwordFile, password + '\n', { mode: 0o600 });
-      try { fs.chmodSync(passwordFile, 0o600); } catch {}
-      console.log(`Initial dashboard password saved to ${passwordFile} (mode 0600). It is not printed here.`);
-    }
+  delete cfg.panelAuth;
+  cfg.panelSecurity ||= { enrolled: false, recovery: [], passkeys: [], sessionEpoch: 1, userHandle: panelAuth.b64url(crypto.randomBytes(16)) };
+  cfg.panelSecurity.recovery = Array.isArray(cfg.panelSecurity.recovery) ? cfg.panelSecurity.recovery : [];
+  cfg.panelSecurity.passkeys = Array.isArray(cfg.panelSecurity.passkeys) ? cfg.panelSecurity.passkeys : [];
+  cfg.panelSecurity.sessionEpoch = Number.isInteger(cfg.panelSecurity.sessionEpoch) && cfg.panelSecurity.sessionEpoch > 0 ? cfg.panelSecurity.sessionEpoch : 1;
+  cfg.panelSecurity.userHandle ||= panelAuth.b64url(crypto.randomBytes(16));
+  const envTotpSecret = String(options.panelTotpSecret ?? process.env.PANEL_TOTP_SECRET ?? '').trim();
+  const envRecoveryKey = String(options.panelRecoveryKey ?? process.env.PANEL_RECOVERY_KEY ?? '').trim();
+  if (envTotpSecret) {
+    try { panelAuth.decodeBase32(envTotpSecret); } catch { throw new Error('PANEL_TOTP_SECRET must be a valid Base32 authenticator secret.'); }
+    cfg.panelSecurity.enrolled = true;
+    cfg.panelSecurity.totpSource = 'environment';
+  } else if (vault.get('panel-totp')) {
+    cfg.panelSecurity.enrolled = true;
+    cfg.panelSecurity.totpSource = 'vault';
+  } else if (cfg.panelSecurity.enrolled && cfg.panelSecurity.totpSource !== 'environment') {
+    cfg.panelSecurity.enrolled = false;
+  }
+  const pendingSetup = { current: null };
+  const webauthnChallenges = new Map();
+  const authLockout = panelAuth.createLockout();
+  const sessionSecret = panelAuth.sessionSecretFrom(vault.key, cfg.panelSecurity.userHandle);
+  function currentTotpSecret() {
+    if (envTotpSecret) return envTotpSecret.replace(/\s+/g, '').toUpperCase();
+    return vault.get('panel-totp');
+  }
+  function panelEnrolled() {
+    return Boolean(cfg.panelSecurity.enrolled && currentTotpSecret());
+  }
+  function publicSecurityState() {
+    return {
+      enrolled: panelEnrolled(),
+      setupRequired: !panelEnrolled(),
+      hasPasskeys: cfg.panelSecurity.passkeys.length > 0,
+      passkeys: cfg.panelSecurity.passkeys.map(panelAuth.publicPasskey),
+      recoveryRemaining: cfg.panelSecurity.recovery.filter(item => item && !item.used).length,
+      totpSource: cfg.panelSecurity.totpSource || null,
+      envRecoveryConfigured: Boolean(envRecoveryKey)
+    };
   }
   save();
   vault.onChange=save;
@@ -498,7 +528,7 @@ const staticFiles = new Map(Object.entries({ '/': ['index.html', 'text/html'], '
       timestamp: new Date().toISOString()
     });
   }
-  const ownerCookieKey = crypto.createHash('sha256').update('sf-owner-isolation-v1:' + JSON.stringify(cfg.panelAuth || { fallback: 'default' })).digest();
+  const ownerCookieKey = crypto.createHash('sha256').update(Buffer.concat([vault.key, Buffer.from('sf-owner-isolation-v2')])).digest();
   function signOwnedCookie(ownedSet, isAdmin = false) {
     const ids = [...new Set([...(ownedSet || [])].map(String).filter(Boolean))].slice(0, 16);
     const payload = Buffer.from(JSON.stringify({ ids, adm: Boolean(isAdmin) })).toString('base64url');
@@ -1036,11 +1066,47 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
     if(rates.size>2048){for(const [k,v]of rates)if(v.until<=now)rates.delete(k);if(rates.size>2048){rates.delete(key);throw fail('The server is receiving too many requests.',429);}}
     if (++r.count > limit) throw fail('Too many requests. Please wait a moment.', 429);
   }
+  function requestSecure(req) {
+    return Boolean(origin?.startsWith('https:') || req.headers['x-forwarded-proto'] === 'https');
+  }
+  function relyingParty(req) {
+    const expected = origin || `http://${req.headers.host}`;
+    const parsed = new URL(expected);
+    return { origin: parsed.origin, rpId: parsed.hostname };
+  }
   function panelSession(req) {
-    const token = (req.headers.cookie || '').match(/(?:^|;\s*)sf_session=([a-f0-9]{64})(?:;|$)/)?.[1];
+    const token = panelAuth.parseSessionCookie(req.headers.cookie, sessionSecret, cfg.panelSecurity.sessionEpoch);
     const session = token ? sessions.get(token) : null;
-    if (!session || session.expires <= Date.now()) { if (token) sessions.delete(token); throw fail('Sign in to the dashboard.', 401); }
+    if (!session || session.expires <= Date.now() || session.epoch !== cfg.panelSecurity.sessionEpoch) {
+      if (token) sessions.delete(token);
+      throw fail('Sign in to the dashboard.', 401);
+    }
     return { token, session };
+  }
+  function issueOwnerSession(req, res) {
+    for (const [id, s] of sessions) if (s.expires <= Date.now() || s.epoch !== cfg.panelSecurity.sessionEpoch) sessions.delete(id);
+    if (sessions.size >= 16) throw fail('Too many dashboard sessions. Close an existing session first.', 429);
+    const token = crypto.randomBytes(32).toString('hex'), csrf = crypto.randomBytes(32).toString('hex');
+    const allIds = new Set(cfg.accounts.map(a => a.id));
+    sessions.set(token, { csrf, expires: Date.now() + 30 * 24 * 3600000, isAdmin: true, ownedAccounts: allIds, epoch: cfg.panelSecurity.sessionEpoch });
+    const sec = requestSecure(req);
+    res.setHeader('Set-Cookie', [
+      panelAuth.sessionCookie(token, sessionSecret, cfg.panelSecurity.sessionEpoch, { secure: sec }),
+      `sf_owned=${signOwnedCookie(allIds, true)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000${sec ? '; Secure' : ''}`
+    ]);
+    return { csrf, isAdmin: true, authenticated: true };
+  }
+  function clearSessionCookies(req, res) {
+    const sec = requestSecure(req) ? '; Secure' : '';
+    res.setHeader('Set-Cookie', [
+      `sf_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0${sec}`,
+      `sf_owned=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0${sec}`
+    ]);
+  }
+  function revokeAllSessions() {
+    cfg.panelSecurity.sessionEpoch += 1;
+    sessions.clear();
+    save();
   }
   const originValue = process.env.PUBLIC_ORIGIN || process.env.RENDER_EXTERNAL_URL || '';
   const origin = originValue ? new URL(originValue).origin : null;
@@ -1253,42 +1319,126 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
       }
       const ip = req.socket.remoteAddress; rate(`api:${ip}`, 180);
       if(req.method==='POST')await persistence?.flush();
-      if (url.pathname === '/api/panel/login' && req.method === 'POST') {
-        rate(`panel:${ip}`, 5, 5 * 60000);
+      if (url.pathname === '/api/auth/status' && req.method === 'GET') {
+        let authenticated = false, csrf = '';
+        try { const current = panelSession(req); authenticated = true; csrf = current.session.csrf; } catch {}
+        return json(res, 200, { ...publicSecurityState(), authenticated, csrf: authenticated ? csrf : undefined });
+      }
+      if (url.pathname === '/api/auth/setup/begin' && req.method === 'POST') {
+        if (panelEnrolled()) throw fail('The dashboard is already enrolled.', 409);
+        rate(`panel-setup:${ip}`, 8, 10 * 60000);
+        await readBody(req);
+        const secret = panelAuth.generateTotpSecret();
+        const recoveryCodes = panelAuth.generateRecoveryCodes();
+        pendingSetup.current = { secret, recoveryCodes, expires: Date.now() + 10 * 60000 };
+        const uri = panelAuth.otpauthUri(secret);
+        const qr = generateQrSvg(uri, { pixelSize: 220 });
+        return json(res, 200, { secret, otpauth: uri, qrDataUrl: qr.dataUrl, recoveryCodes });
+      }
+      if (url.pathname === '/api/auth/setup/confirm' && req.method === 'POST') {
+        if (panelEnrolled()) throw fail('The dashboard is already enrolled.', 409);
+        authLockout.assert(ip);
         const data = await readBody(req);
-        if (!verifyPassword(data.password, cfg.panelAuth)) throw fail('Incorrect password.', 401);
-        for(const [id,s]of sessions)if(s.expires<=Date.now())sessions.delete(id);
-        if(sessions.size>=16)throw fail('Too many dashboard sessions. Sign out of an existing session first.',429);
-        const token = crypto.randomBytes(32).toString('hex'), csrf = crypto.randomBytes(32).toString('hex');
-        const allIds = new Set(cfg.accounts.map(a => a.id));
-        sessions.set(token, { csrf, expires: Date.now() + 30 * 24 * 3600000, isAdmin: true, ownedAccounts: allIds });
-        const sec = origin?.startsWith('https:') ? '; Secure' : '';
-        res.setHeader('Set-Cookie', [
-          `sf_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000${sec}`,
-          `sf_owned=${signOwnedCookie(allIds, true)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000${sec}`
-        ]);
-        return json(res, 200, { csrf, isAdmin: true });
+        const pending = pendingSetup.current;
+        if (!pending || pending.expires <= Date.now()) throw fail('Start the security setup again.', 409);
+        if (!panelAuth.verifyTotp(pending.secret, String(data.code || ''))) {
+          authLockout.fail(ip);
+          authLockout.assert(ip);
+          throw fail('The authenticator code is incorrect.', 401);
+        }
+        vault.set('panel-totp', pending.secret);
+        cfg.panelSecurity.enrolled = true;
+        cfg.panelSecurity.totpSource = 'vault';
+        cfg.panelSecurity.recovery = panelAuth.hashRecoveryCodes(pending.recoveryCodes);
+        pendingSetup.current = null;
+        save();
+        authLockout.succeed(ip);
+        return json(res, 200, { ...issueOwnerSession(req, res), recoveryCodes: pending.recoveryCodes });
+      }
+      if (url.pathname === '/api/auth/login/totp' && req.method === 'POST') {
+        if (!panelEnrolled()) throw fail('Complete the security setup first.', 409);
+        authLockout.assert(ip);
+        const data = await readBody(req);
+        if (!panelAuth.verifyTotp(currentTotpSecret(), String(data.code || ''))) {
+          authLockout.fail(ip);
+          authLockout.assert(ip);
+          throw fail('The authenticator code is incorrect.', 401);
+        }
+        authLockout.succeed(ip);
+        return json(res, 200, issueOwnerSession(req, res));
+      }
+      if (url.pathname === '/api/auth/login/recovery' && req.method === 'POST') {
+        if (!panelEnrolled()) throw fail('Complete the security setup first.', 409);
+        authLockout.assert(ip);
+        const data = await readBody(req);
+        const submitted = String(data.code || '');
+        let accepted = false;
+        if (envRecoveryKey && panelAuth.verifyRecoveryKey(submitted, envRecoveryKey)) accepted = true;
+        else {
+          const consumed = panelAuth.consumeRecoveryCode(cfg.panelSecurity.recovery, submitted);
+          if (consumed.ok) { cfg.panelSecurity.recovery = consumed.records; save(); accepted = true; }
+        }
+        if (!accepted) {
+          authLockout.fail(ip);
+          authLockout.assert(ip);
+          throw fail('The recovery code is incorrect or already used.', 401);
+        }
+        authLockout.succeed(ip);
+        return json(res, 200, issueOwnerSession(req, res));
+      }
+      if (url.pathname === '/api/auth/webauthn/login/begin' && req.method === 'POST') {
+        if (!panelEnrolled()) throw fail('Complete the security setup first.', 409);
+        if (!cfg.panelSecurity.passkeys.length) throw fail('No Passkey is registered yet.', 409);
+        const rp = relyingParty(req);
+        const created = panelAuth.createChallenge(webauthnChallenges, { type: 'login', rp });
+        return json(res, 200, {
+          challengeId: created.id,
+          publicKey: {
+            challenge: created.challenge,
+            rpId: rp.rpId,
+            timeout: 60000,
+            userVerification: 'preferred',
+            allowCredentials: cfg.panelSecurity.passkeys.map(item => ({ type: 'public-key', id: item.id }))
+          }
+        });
+      }
+      if (url.pathname === '/api/auth/webauthn/login/finish' && req.method === 'POST') {
+        if (!panelEnrolled()) throw fail('Complete the security setup first.', 409);
+        authLockout.assert(ip);
+        const data = await readBody(req);
+        try {
+          const pending = panelAuth.takeChallenge(webauthnChallenges, String(data.challengeId || ''));
+          if (pending.type !== 'login') throw fail('Unexpected WebAuthn ceremony.');
+          const credentialId = String(data.id || data.rawId || '');
+          const credential = cfg.panelSecurity.passkeys.find(item => item.id === credentialId);
+          if (!credential) throw fail('Unknown Passkey.', 401);
+          const verified = panelAuth.verifyAssertion({
+            clientDataJSON: panelAuth.fromB64url(data.clientDataJSON),
+            authenticatorData: panelAuth.fromB64url(data.authenticatorData),
+            signature: panelAuth.fromB64url(data.signature),
+            challenge: pending.challenge,
+            origin: pending.rp.origin,
+            rpId: pending.rp.rpId,
+            credential
+          });
+          credential.signCount = verified.signCount;
+          save();
+          authLockout.succeed(ip);
+          return json(res, 200, issueOwnerSession(req, res));
+        } catch (error) {
+          authLockout.fail(ip);
+          try { authLockout.assert(ip); } catch (locked) { throw locked; }
+          throw error.status ? error : fail('Passkey verification failed.', 401);
+        }
+      }
+      if (url.pathname === '/api/panel/login' && req.method === 'POST') {
+        throw fail('Password login was replaced by Passkey, authenticator code or recovery code.', 410);
       }
       if (url.pathname === '/api/panel/session' && req.method === 'GET') {
-        const cookieOwned = parseOwnedCookie(req.headers.cookie);
-        try {
-          const { session } = panelSession(req);
-          session.ownedAccounts ||= new Set();
-          for (const id of cookieOwned.ids) session.ownedAccounts.add(id);
-          if (cookieOwned.isAdmin) session.isAdmin = true;
-          return json(res, 200, { csrf: session.csrf, isAdmin: Boolean(session.isAdmin) });
-        } catch {
-          for (const [id, s] of sessions) if (s.expires <= Date.now()) sessions.delete(id);
-          if (sessions.size >= 256) {
-            const guestKey = [...sessions.entries()].find(([k, v]) => !v.isAdmin && (!v.ownedAccounts || v.ownedAccounts.size === 0))?.[0];
-            const oldest = guestKey || sessions.keys().next().value;
-            if (oldest) sessions.delete(oldest);
-          }
-          const token = crypto.randomBytes(32).toString('hex'), csrf = crypto.randomBytes(32).toString('hex');
-          sessions.set(token, { csrf, expires: Date.now() + 30 * 24 * 3600000, isAdmin: cookieOwned.isAdmin, ownedAccounts: cookieOwned.ids });
-          res.setHeader('Set-Cookie', `sf_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000${origin?.startsWith('https:') ? '; Secure' : ''}`);
-          return json(res, 200, { csrf, isAdmin: Boolean(cookieOwned.isAdmin) });
-        }
+        const { session } = panelSession(req);
+        session.isAdmin = true;
+        session.ownedAccounts = new Set(cfg.accounts.map(a => a.id));
+        return json(res, 200, { csrf: session.csrf, isAdmin: true, authenticated: true });
       }
       const { token, session } = panelSession(req);
       const assertPanelSession=()=>{if(sessions.get(token)!==session||session.expires<=Date.now())throw fail('The dashboard session changed. No new Steam write is permitted.',401);};
@@ -1302,19 +1452,81 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
       if (url.pathname === '/api/panel/logout' && req.method === 'POST') {
         for (const [id, a] of attempts) if (a.owner === token) cancelAttempt(id);
         sessions.delete(token);
-        const sec = origin?.startsWith('https:') ? '; Secure' : '';
-        res.setHeader('Set-Cookie', [
-          `sf_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0${sec}`,
-          `sf_owned=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0${sec}`
-        ]);
+        clearSessionCookies(req, res);
+        return json(res, 200, { success: true });
+      }
+      if (url.pathname === '/api/auth/security' && req.method === 'GET') {
+        return json(res, 200, publicSecurityState());
+      }
+      if (url.pathname === '/api/auth/webauthn/register/begin' && req.method === 'POST') {
+        const name = text(data.name || 'Passkey', 64) || 'Passkey';
+        const rp = relyingParty(req);
+        const created = panelAuth.createChallenge(webauthnChallenges, { type: 'register', rp, name });
+        return json(res, 200, {
+          challengeId: created.id,
+          publicKey: {
+            challenge: created.challenge,
+            rp: { id: rp.rpId, name: 'SteamFarmer' },
+            user: { id: cfg.panelSecurity.userHandle, name: 'owner', displayName: 'SteamFarmer owner' },
+            pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+            timeout: 60000,
+            attestation: 'none',
+            authenticatorSelection: { residentKey: 'preferred', userVerification: 'preferred' },
+            excludeCredentials: cfg.panelSecurity.passkeys.map(item => ({ type: 'public-key', id: item.id }))
+          }
+        });
+      }
+      if (url.pathname === '/api/auth/webauthn/register/finish' && req.method === 'POST') {
+        const pending = panelAuth.takeChallenge(webauthnChallenges, String(data.challengeId || ''));
+        if (pending.type !== 'register') throw fail('Unexpected WebAuthn ceremony.');
+        const verified = panelAuth.verifyRegistration({
+          clientDataJSON: panelAuth.fromB64url(data.clientDataJSON),
+          attestationObject: panelAuth.fromB64url(data.attestationObject),
+          challenge: pending.challenge,
+          origin: pending.rp.origin,
+          rpId: pending.rp.rpId
+        });
+        if (cfg.panelSecurity.passkeys.some(item => item.id === verified.credentialId)) throw fail('This Passkey is already registered.');
+        if (cfg.panelSecurity.passkeys.length >= 8) throw fail('Remove a Passkey before adding another.');
+        cfg.panelSecurity.passkeys.push({
+          id: verified.credentialId,
+          name: pending.name,
+          publicKey: verified.publicKey,
+          alg: verified.alg,
+          signCount: verified.signCount,
+          createdAt: new Date().toISOString()
+        });
+        save();
+        return json(res, 200, publicSecurityState());
+      }
+      if (url.pathname === '/api/auth/webauthn/revoke' && req.method === 'POST') {
+        const id = text(data.id || '', 256);
+        const before = cfg.panelSecurity.passkeys.length;
+        cfg.panelSecurity.passkeys = cfg.panelSecurity.passkeys.filter(item => item.id !== id);
+        if (cfg.panelSecurity.passkeys.length === before) throw fail('Passkey not found.', 404);
+        save();
+        return json(res, 200, publicSecurityState());
+      }
+      if (url.pathname === '/api/auth/recovery/regenerate' && req.method === 'POST') {
+        authLockout.assert(ip);
+        if (!panelAuth.verifyTotp(currentTotpSecret(), String(data.code || ''))) {
+          authLockout.fail(ip);
+          throw fail('The authenticator code is incorrect.', 401);
+        }
+        const recoveryCodes = panelAuth.generateRecoveryCodes();
+        cfg.panelSecurity.recovery = panelAuth.hashRecoveryCodes(recoveryCodes);
+        save();
+        authLockout.succeed(ip);
+        return json(res, 200, { recoveryCodes, recoveryRemaining: recoveryCodes.length });
+      }
+      if (url.pathname === '/api/auth/sessions/revoke-all' && req.method === 'POST') {
+        for (const id of attempts.keys()) cancelAttempt(id);
+        revokeAllSessions();
+        clearSessionCookies(req, res);
         return json(res, 200, { success: true });
       }
       if (url.pathname === '/api/panel/password' && req.method === 'POST') {
-        const password = text(data.password, 256); if (password.length < 12) throw fail('Use at least 12 characters.');
-        if (!verifyPassword(data.currentPassword, cfg.panelAuth)) throw fail('The current password is incorrect.', 401);
-        cfg.panelAuth = hashPassword(password); save();
-        for (const id of attempts.keys()) cancelAttempt(id);
-        sessions.clear(); return json(res, 200, { success: true });
+        throw fail('Password login was replaced by Passkey, authenticator code or recovery code.', 410);
       }
       if (url.pathname === '/api/status' && req.method === 'GET') return json(res, 200, buildStatusPayload(session));
       if (url.pathname === '/api/events' && req.method === 'GET') {
@@ -1409,7 +1621,7 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
         }
       }
       if ((url.pathname === '/api/steam/login' || url.pathname === '/api/steam/qr' || url.pathname === '/api/steam/qr-start') && req.method === 'POST') {
-        if (!session.isAdmin) throw fail('Sign in with the dashboard password to connect your Steam account.', 403);
+        if (!session.isAdmin) throw fail('Sign in to the dashboard to connect your Steam account.', 403);
         const loginData = (url.pathname === '/api/steam/qr' || url.pathname === '/api/steam/qr-start')
           ? { ...data, qr: true, mode: 'qr' }
           : data;
@@ -1422,7 +1634,7 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
         return json(res, 200, view);
       }
       if (url.pathname === '/api/steam/login-status' && req.method === 'GET') {
-        if (!session.isAdmin) throw fail('Sign in with the dashboard password to connect your Steam account.', 403);
+        if (!session.isAdmin) throw fail('Sign in to the dashboard to connect your Steam account.', 403);
         const view = attemptView(findAttempt(url.searchParams.get('attemptId'), token));
         if (view.phase === 'authenticated' && view.accountId) {
           session.ownedAccounts ||= new Set();
@@ -1431,9 +1643,9 @@ budget.run(()=>runReadOnlyProbes(client),'small').then(result=>{if(isCurrent()&&
         }
         return json(res, 200, view);
       }
-      if (url.pathname === '/api/steam/cancel' && req.method === 'POST') { if (!session.isAdmin) throw fail('Sign in with the dashboard password to connect your Steam account.', 403); findAttempt(data.attemptId, token); cancelAttempt(data.attemptId); return json(res, 200, { success: true }); }
+      if (url.pathname === '/api/steam/cancel' && req.method === 'POST') { if (!session.isAdmin) throw fail('Sign in to the dashboard to connect your Steam account.', 403); findAttempt(data.attemptId, token); cancelAttempt(data.attemptId); return json(res, 200, { success: true }); }
       if (url.pathname === '/api/steam/guard' && req.method === 'POST') {
-        if (!session.isAdmin) throw fail('Sign in with the dashboard password to connect your Steam account.', 403);
+        if (!session.isAdmin) throw fail('Sign in to the dashboard to connect your Steam account.', 403);
         rate(`guard:${token}`, 8, 5 * 60000); const a = findAttempt(data.attemptId, token);
         if (a.phase !== 'guard') throw fail('This login attempt no longer accepts codes.');
         const code = text(data.code, 10); if (!/^[a-zA-Z0-9]{5}$/.test(code)) throw fail('Steam Guard codes must contain 5 characters.');
