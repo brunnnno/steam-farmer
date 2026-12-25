@@ -156,8 +156,9 @@ test('failed verification retains previous list with blocked actions and never c
 test('game banners use bounded alternate sources and a designed placeholder after exhaustion',async t=>{
   const account={id:'a',name:'Main',games:[550],gameNames:{550:'Left 4 Dead 2'},connected:true,tokenSource:'environment',cardDropGames:[],sleepMode:{}};
   const w=ui(t,()=>({accounts:[account],presets:[],timezone:'UTC'}));w.testUI.authenticate();await w.testUI.load();const img=w.document.querySelector('.card-banner');
-  assert.match(img.src,/store_item_assets.*header.jpg/);img.dispatchEvent(new w.Event('error'));assert.match(img.src,/cdn.akamai.*header.jpg/);assert.equal(img.hidden,false);
-  img.dispatchEvent(new w.Event('error'));assert.match(img.src,/library_hero.jpg/);img.dispatchEvent(new w.Event('error'));assert.equal(img.hidden,true);const last=img.src;img.dispatchEvent(new w.Event('error'));assert.equal(img.src,last);
+  assert.match(img.src,/library_600x900_2x/);img.dispatchEvent(new w.Event('error'));assert.match(img.src,/library_600x900_2x|capsule_616x353|header.jpg/);assert.equal(img.hidden,false);
+  for (let i = 0; i < 12 && !img.hidden; i++) img.dispatchEvent(new w.Event('error'));
+  assert.equal(img.hidden,true);const last=img.src;img.dispatchEvent(new w.Event('error'));assert.equal(img.src,last);
   assert.match(w.document.querySelector('.game-art-placeholder').textContent,/Left 4 Dead 2/);assert.equal(w.document.querySelector('.game-art').querySelectorAll('img').length,1);
 });
 test('reading alternatives stay in a closed options menu and selection still requests direct verification',async t=>{
@@ -825,6 +826,10 @@ test("Personal single-account panel, View Selector, Sound & Streamer Mode, Net E
   assert.ok(w.document.querySelector('meta[property="og:image"]'));
   assert.ok(w.document.querySelector('meta[name="twitter:card"]'));
   assert.ok(w.document.querySelector('link[rel="dns-prefetch"][href="https://community.cloudflare.steamstatic.com"]'));
+  assert.ok(w.document.getElementById('heroCarouselPause'));
+  assert.ok(w.document.getElementById('heroCarouselSound'));
+  assert.ok(w.document.getElementById('gameGalleryModal'));
+  assert.ok(w.document.querySelector('link[href^="/cinema.css"]'));
 
   // 9. Verify v50 Overhaul: SteamDB Achievement Table (#achTableBody), Column Sorting, Achievement Sets (#achSetsNav), Badge Crafter Panel & Claim Daily Points
   const setRows = [
